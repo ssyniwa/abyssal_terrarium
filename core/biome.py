@@ -54,23 +54,22 @@ ENV_PRESETS: dict[str, dict[str, float]] = {
     "氷結の空洞": {"temp": -6.0, "humidity": 30.0, "light": 36.0, "nutrient": 36.0, "miasma": 4.0},
     "瘴気の沼底": {"temp": 22.0, "humidity": 80.0, "light": 8.0, "nutrient": 86.0, "miasma": 82.0},
     "天窓の温室": {"temp": 21.0, "humidity": 64.0, "light": 82.0, "nutrient": 84.0, "miasma": 8.0},
+    "冷湿の回廊": {"temp": 6.0, "humidity": 78.0, "light": 25.0, "nutrient": 55.0, "miasma": 12.0},
 }
 
 
 def calculate_fitness(env: dict[str, float], opt_env: dict[str, float]) -> float:
-    """環境値と種族の最適環境の近さから 0.0〜1.0 の適合度を算出する。"""
+    """現在環境と最適環境の距離から 0.0〜1.0 の適合度を算出する。"""
     penalty = 0.0
     for key, weight in ENV_WEIGHTS.items():
         min_v, max_v = ENV_RANGES[key]
         span = max_v - min_v
         diff = abs(float(env.get(key, 0.0)) - float(opt_env.get(key, 0.0))) / span
-        # 差が小さいうちは緩やか、大きく離れると急減させる
         penalty += weight * min(1.0, diff * 2.15)
     return round(max(0.0, min(1.0, 1.0 - penalty)), 3)
 
 
 def classify_status(fitness: float) -> str:
-    """適合度から個体の健康状態を返す。"""
     if fitness >= 0.72:
         return "thriving"
     if fitness >= 0.48:
@@ -90,7 +89,6 @@ def status_label_ja(status: str) -> str:
 
 
 def load_image_as_data_uri(path: Path) -> str | None:
-    """ローカル画像が存在すれば Base64 の Data URI に変換する。"""
     if not path.is_file():
         return None
     mime, _ = mimetypes.guess_type(str(path))
