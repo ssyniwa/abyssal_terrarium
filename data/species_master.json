@@ -1,0 +1,88 @@
+{
+  "species": [
+    {
+      "species_id": "sp_spore_mite",
+      "name_ja": "ホシクズ胞子ダニ",
+      "name_en": "Stardust Spore Mite",
+      "description": "温かく湿った暗がりに群生する小型種。栄養胞子を見つけると素早く集まる。",
+      "image_file": "assets/creatures/sp_spore_mite.webp",
+      "opt_env": { "temp": 24.0, "humidity": 72.0, "light": 25.0, "nutrient": 65.0, "miasma": 15.0 },
+      "base_size": 26,
+      "base_speed": 1.35,
+      "biolum": 0.75,
+      "palette": { "primary": "#f5b841", "secondary": "#ffdf85", "glow": "rgba(245, 184, 65, 0.55)" },
+      "shape": "mite",
+      "behavior": "wander"
+    },
+    {
+      "species_id": "sp_myco_jelly",
+      "name_ja": "ヤコウキノコクラゲ",
+      "name_en": "Lumen Myco-Jelly",
+      "description": "高湿度・低照度の洞窟を漂う発光生物。触手の光で周囲の胞子を誘導する。",
+      "image_file": "assets/creatures/sp_myco_jelly.webp",
+      "opt_env": { "temp": 16.0, "humidity": 85.0, "light": 12.0, "nutrient": 50.0, "miasma": 20.0 },
+      "base_size": 38,
+      "base_speed": 0.65,
+      "biolum": 0.95,
+      "palette": { "primary": "#38e8d6", "secondary": "#a8fff5", "glow": "rgba(56, 232, 214, 0.60)" },
+      "shape": "jelly",
+      "behavior": "drift"
+    },
+    {
+      "species_id": "sp_cinder_crab",
+      "name_ja": "アカオキ甲殻虫",
+      "name_en": "Cinder Carapace",
+      "description": "熱水孔の近くを好む硬殻種。高温と乾燥に極めて強い。",
+      "image_file": "assets/creatures/sp_cinder_crab.webp",
+      "opt_env": { "temp": 46.0, "humidity": 28.0, "light": 40.0, "nutrient": 45.0, "miasma": 30.0 },
+      "base_size": 36,
+      "base_speed": 0.95,
+      "biolum": 0.60,
+      "palette": { "primary": "#ff6b35", "secondary": "#ffb066", "glow": "rgba(255, 107, 53, 0.55)" },
+      "shape": "crab",
+      "behavior": "crawl"
+    },
+    {
+      "species_id": "sp_frost_moth",
+      "name_ja": "ヒョウカ蛾",
+      "name_en": "Glacier Moth",
+      "description": "氷点下に近い乾燥した空洞を舞う希少種。高温や瘴気に弱い。",
+      "image_file": "assets/creatures/sp_frost_moth.webp",
+      "opt_env": { "temp": -4.0, "humidity": 32.0, "light": 35.0, "nutrient": 35.0, "miasma": 5.0 },
+      "base_size": 32,
+      "base_speed": 1.25,
+      "biolum": 0.80,
+      "palette": { "primary": "#7cc6fe", "secondary": "#d8f0ff", "glow": "rgba(124, 198, 254, 0.60)" },
+      "shape": "moth",
+      "behavior": "hover"
+    },
+    {
+      "species_id": "sp_miasma_slug",
+      "name_ja": "ショウキナメクジ",
+      "name_en": "Miasma Slug",
+      "description": "濃い瘴気と腐植栄養を分解して生きる底生生物。動きは緩慢だが頑健。",
+      "image_file": "assets/creatures/sp_miasma_slug.webp",
+      "opt_env": { "temp": 22.0, "humidity": 78.0, "light": 10.0, "nutrient": 82.0, "miasma": 78.0 },
+      "base_size": 40,
+      "base_speed": 0.45,
+      "biolum": 0.70,
+      "palette": { "primary": "#a855f7", "secondary": "#86efac", "glow": "rgba(168, 85, 247, 0.55)" },
+      "shape": "slug",
+      "behavior": "crawl"
+    },
+    {
+      "species_id": "sp_lumen_fern",
+      "name_ja": "コウモクシダ精",
+      "name_en": "Photomoss Sprite",
+      "description": "わずかな天窓の光と豊富な栄養を求めて浮遊する植物型生命体。",
+      "image_file": "assets/creatures/sp_lumen_fern.webp",
+      "opt_env": { "temp": 20.0, "humidity": 65.0, "light": 78.0, "nutrient": 80.0, "miasma": 10.0 },
+      "base_size": 34,
+      "base_speed": 0.55,
+      "biolum": 0.85,
+      "palette": { "primary": "#4ade80", "secondary": "#d9f99d", "glow": "rgba(74, 222, 128, 0.55)" },
+      "shape": "fern",
+      "behavior": "drift"
+    }
+  ]
+}
