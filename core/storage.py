@@ -11,9 +11,11 @@ def export_save_json(
     uid_seq: int,
     discovered: list[str],
     breed_logs: list[dict[str, Any]],
+    day: int = 1,
 ) -> str:
     payload = {
-        "save_version": "2.0.0",
+        "save_version": "2.2.0",
+        "day": day,
         "theme_id": theme_id,
         "env": env,
         "uid_seq": uid_seq,
@@ -44,5 +46,8 @@ def validate_and_load_save(
     for cr in data["creatures"]:
         if cr.get("species_id") not in species_map:
             return None, f"未定義の種族IDが含まれています: {cr.get('species_id')}"
+        cr.setdefault("comfort_days", 0)
+        cr.setdefault("can_evolve", False)
 
+    data.setdefault("day", 1)
     return data, None

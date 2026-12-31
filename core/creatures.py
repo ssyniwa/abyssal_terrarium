@@ -7,10 +7,13 @@ from typing import Any
 
 from core.biome import BIOME_THEMES, calculate_fitness, classify_status, load_image_as_data_uri
 
+APEX_COMFORT_THRESHOLD = 5  # 快適状態（適合度72%以上）を5日維持すると生態系上位種へ進化可能
 
-def load_species_bundle(path: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+
+def load_species_bundle(path: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, str]]:
     data = json.loads(path.read_text(encoding="utf-8"))
-    return list(data["species"]), list(data.get("evolution_rules", []))
+    apex_map = dict(data.get("apex_evolution_map", {}))
+    return list(data["species"]), list(data.get("evolution_rules", [])), apex_map
 
 
 def make_genes_from_species(species: dict[str, Any], rng: random.Random) -> dict[str, float]:
@@ -55,6 +58,8 @@ def spawn_creature(
         "biolum": round(min(1.0, max(0.2, species["biolum"] + rng.uniform(-0.10, 0.10))), 2),
         "hue_shift": rng.randint(-12, 12),
         "is_mutant": False,
+        "comfort_days": 0,
+        "can_evolve": False,
         "x_norm": round(rng.uniform(0.12, 0.88), 3),
         "y_norm": round(rng.uniform(0.16, 0.84), 3),
         "fitness": fitness,
@@ -81,20 +86,52 @@ def update_creature_states(
     creatures: list[dict[str, Any]],
     species_map: dict[str, dict[str, Any]],
     env: dict[str, float],
+    threshold: int = APEX_COMFORT_THRESHOLD,
 ) -> list[dict[str, Any]]:
     updated: list[dict[str, Any]] = []
     for cr in creatures:
         item = dict(cr)
         genes = item.get("genes")
-        if genes:
-            opt_env = genes_to_opt_env(genes)
-        else:
-            opt_env = species_map[item["species_id"]]["opt_env"]
+        opt_env = genes_to_opt_env(genes) if genes else species_map[item["species_id"]]["opt_env"]
         fitness = calculate_fitness(env, opt_env)
         item["fitness"] = fitness
         item["status"] = classify_status(fitness)
+        comfort_days = int(item.get("comfort_days", 0))
+        item["comfort_days"] = comfort_days
+        tier = int(species_map[item["species_id"]].get("tier", 1))
+        item["can_evolve"] = (tier < 3) and (comfort_days >= threshold)
         updated.append(item)
     return updated
+
+
+def advance_ecosystem_days(
+    creatures: list[dict[str, Any]],
+    species_map: dict[str, dict[str, Any]],
+    env: dict[str, float],
+    days: int = 1,
+    threshold: int = APEX_COMFORT_THRESHOLD,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """指定日数だけ時間を進め、快適状態（繁栄）の継続に応じて快適日数を増減させる。"""
+    newly_ready: list[dict[str, Any]] = []
+    current = update_creature_states(creatures, species_map, env, threshold)
+    for _ in range(max(1, int(days))):
+        next_list: list[dict[str, Any]] = []
+        for cr in current:
+            item = dict(cr)
+            was_ready = bool(item.get("can_evolve", False))
+            tier = int(species_map[item["species_id"]].get("tier", 1))
+            if item["status"] == "thriving":
+                item["comfort_days"] = min(99, int(item.get("comfort_days", 0)) + 1)
+            elif item["status"] == "stable":
+                item["comfort_days"] = int(item.get("comfort_days", 0))
+            else:
+                item["comfort_days"] = max(0, int(item.get("comfort_days", 0)) - 1)
+            item["can_evolve"] = (tier < 3) and (item["comfort_days"] >= threshold)
+            if not was_ready and item["can_evolve"]:
+                newly_ready.append(item)
+            next_list.append(item)
+        current = next_list
+    return current, newly_ready
 
 
 def build_asset_payload(

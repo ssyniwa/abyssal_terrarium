@@ -21,7 +21,6 @@ def clamp(val: float, low: float, high: float) -> float:
 
 
 def evaluate_mutation_rate(parent_a: dict[str, Any], parent_b: dict[str, Any]) -> float:
-    """両親の環境ストレスが高いほど突然変異確率が上昇する（8%〜65%）。"""
     avg_fit = (float(parent_a["fitness"]) + float(parent_b["fitness"])) / 2.0
     stress = 1.0 - avg_fit
     rate = 0.08 + stress * 0.57
@@ -29,7 +28,6 @@ def evaluate_mutation_rate(parent_a: dict[str, Any], parent_b: dict[str, Any]) -
 
 
 def check_condition_met(env: dict[str, float], condition: dict[str, float]) -> tuple[bool, list[str]]:
-    """進化条件の達成判定と不足メッセージのリストを返す。"""
     missing: list[str] = []
     label_map = {
         "temp": "温度",
@@ -56,7 +54,6 @@ def preview_evolution(
     env: dict[str, float],
     rules: list[dict[str, Any]],
 ) -> dict[str, Any] | None:
-    """選択した2個体が進化レシピに一致する場合、条件達成状況と確率を返す。"""
     pair = {parent_a["species_id"], parent_b["species_id"]}
     for rule in rules:
         if set(rule["parents"]) == pair:
@@ -82,25 +79,20 @@ def breed_creatures(
     uid_num: int,
     rng: random.Random | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """2個体を交配し、遺伝子交叉・環境適応ドリフト・突然変異・進化分岐を処理する。"""
     r = rng or random.Random()
     mut_rate = evaluate_mutation_rate(parent_a, parent_b)
     evo_preview = preview_evolution(parent_a, parent_b, env, rules)
 
-    # 1. Determine child species (evolution check -> otherwise inherit dominant parent)
     is_evolution = False
     if evo_preview and r.random() < evo_preview["chance"]:
         target_id = evo_preview["target_species_id"]
         is_evolution = True
     else:
-        # 適合度が高い親の種族がやや遺伝しやすい
         weight_a = max(0.15, float(parent_a["fitness"]))
         weight_b = max(0.15, float(parent_b["fitness"]))
         target_id = parent_a["species_id"] if r.random() < (weight_a / (weight_a + weight_b)) else parent_b["species_id"]
 
     target_sp = species_map[target_id]
-
-    # 2. Crossover individual genes + slight environmental drift toward current biome
     genes_a = parent_a["genes"]
     genes_b = parent_b["genes"]
     child_genes: dict[str, float] = {}
@@ -112,10 +104,8 @@ def breed_creatures(
         alpha = r.uniform(0.35, 0.65)
         base_val = genes_a[g_key] * alpha + genes_b[g_key] * (1.0 - alpha)
         if is_evolution:
-            # 進化時は上位種の最適環境へ強く寄せる
             base_val = base_val * 0.35 + target_sp["opt_env"][env_key] * 0.65
         else:
-            # 通常交配でも現在環境方向へわずかに適応（環境ドリフト）
             base_val = base_val * 0.88 + env[env_key] * 0.12
 
         if r.random() < mut_rate:
@@ -127,7 +117,6 @@ def breed_creatures(
 
     is_mutation = len(mutated_traits) > 0 and not is_evolution
 
-    # 3. Blend phenotype
     size_base = (parent_a["size"] + parent_b["size"]) / 2.0
     if is_evolution:
         size_base = target_sp["base_size"] * r.uniform(0.94, 1.12)
@@ -159,6 +148,8 @@ def breed_creatures(
         "biolum": round(clamp(biolum_base, 0.25, 1.0), 2),
         "hue_shift": hue_shift,
         "is_mutant": is_mutation,
+        "comfort_days": 0,
+        "can_evolve": False,
         "x_norm": round((parent_a["x_norm"] + parent_b["x_norm"]) / 2.0 + r.uniform(-0.06, 0.06), 3),
         "y_norm": round((parent_a["y_norm"] + parent_b["y_norm"]) / 2.0 + r.uniform(-0.06, 0.06), 3),
         "fitness": fitness,
@@ -175,8 +166,61 @@ def breed_creatures(
         "generation": child["generation"],
         "mutation_rate": mut_rate,
         "is_evolution": is_evolution,
+        "is_apex": False,
         "is_mutation": is_mutation,
         "mutated_traits": mutated_traits,
         "fitness": fitness,
     }
     return child, report
+
+
+def evolve_creature_to_apex(
+    creature: dict[str, Any],
+    env: dict[str, float],
+    species_map: dict[str, dict[str, Any]],
+    apex_map: dict[str, str],
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """快適環境を維持した個体を、同系統の生態系上位種（Tier 3）へ進化させる。"""
+    old_sp = species_map[creature["species_id"]]
+    shape = old_sp["shape"]
+    target_id = apex_map[shape]
+    target_sp = species_map[target_id]
+
+    # 快適環境にさらに同調するよう遺伝子を最適化
+    new_genes: dict[str, float] = {}
+    for g_key, env_key in GENE_TO_ENV_KEY.items():
+        min_v, max_v = ENV_RANGES[env_key]
+        cur_g = float(creature["genes"][g_key])
+        adapted = cur_g * 0.45 + float(env[env_key]) * 0.55
+        new_genes[g_key] = round(clamp(adapted, min_v, max_v), 1)
+
+    fitness = calculate_fitness(env, genes_to_opt_env(new_genes))
+    evolved = dict(creature)
+    evolved["species_id"] = target_id
+    evolved["name_ja"] = target_sp["name_ja"]
+    evolved["generation"] = int(creature["generation"]) + 1
+    evolved["genes"] = new_genes
+    evolved["size"] = round(max(float(creature["size"]) * 1.18, float(target_sp["base_size"])), 1)
+    evolved["speed"] = round(min(2.2, max(float(creature["speed"]) * 1.10, float(target_sp["base_speed"]))), 2)
+    evolved["biolum"] = 1.0
+    evolved["comfort_days"] = 0
+    evolved["can_evolve"] = False
+    evolved["fitness"] = fitness
+    evolved["status"] = classify_status(fitness)
+
+    report = {
+        "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "child_uid": evolved["uid"],
+        "child_species_id": target_id,
+        "child_name": target_sp["name_ja"],
+        "parent_a": f"{old_sp['name_ja']} ({creature['uid']})",
+        "parent_b": "快適環境適応",
+        "generation": evolved["generation"],
+        "mutation_rate": 0.0,
+        "is_evolution": True,
+        "is_apex": True,
+        "is_mutation": False,
+        "mutated_traits": [],
+        "fitness": fitness,
+    }
+    return evolved, report
