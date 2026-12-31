@@ -7,7 +7,15 @@ import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 
-from core.biome import BIOME_THEMES, ENV_PRESETS, status_label_ja
+from core.biome import (
+    BIOME_THEMES,
+    ENV_PRESETS,
+    FLOOR_EXPANSION_COSTS,
+    MAX_FLOORS,
+    PROP_CATALOG,
+    compute_effective_env,
+    status_label_ja,
+)
 from core.creatures import (
     APEX_COMFORT_THRESHOLD,
     advance_ecosystem_days,
@@ -15,14 +23,10 @@ from core.creatures import (
     create_initial_creatures,
     load_species_bundle,
     spawn_creature,
-    update_creature_states,
+    update_all_creatures_by_floors,
 )
-from core.genetics import (
-    breed_creatures,
-    evaluate_mutation_rate,
-    evolve_creature_to_apex,
-    preview_evolution,
-)
+from core.defense import build_wave_preview, calculate_floor_defense, resolve_wave
+from core.genetics import breed_creatures, evaluate_mutation_rate, evolve_creature_to_apex, preview_evolution
 from core.storage import export_save_json, validate_and_load_save
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -30,8 +34,8 @@ SPECIES_PATH = BASE_DIR / "data" / "species_master.json"
 FRONTEND_HTML_PATH = BASE_DIR / "frontend" / "index.html"
 
 st.set_page_config(
-    page_title="Abyssal Terrarium",
-    page_icon="🧬",
+    page_title="Abyssal Terrarium (Phase 3)",
+    page_icon="🏰",
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -55,33 +59,53 @@ template_html = get_frontend_template()
 def init_session_state() -> None:
     if "day" not in st.session_state:
         st.session_state.day = 1
-    if "theme_id" not in st.session_state:
-        st.session_state.theme_id = "damp_cavern"
-    if "env" not in st.session_state:
-        st.session_state.env = dict(BIOME_THEMES[st.session_state.theme_id]["default_env"])
+    if "wave_num" not in st.session_state:
+        st.session_state.wave_num = 1
+    if "core_hp" not in st.session_state:
+        st.session_state.core_hp = 100
+    if "resources" not in st.session_state:
+        st.session_state.resources = {"biomass": 180, "dna_fragment": 25, "energy": 110}
+    if "floors" not in st.session_state:
+        st.session_state.floors = {
+            1: {
+                "name": "第1階層",
+                "theme_id": "damp_cavern",
+                "env": dict(BIOME_THEMES["damp_cavern"]["default_env"]),
+                "props": [],
+            }
+        }
+    if "active_floor" not in st.session_state:
+        st.session_state.active_floor = 1
     if "creatures" not in st.session_state:
-        creatures, uid_seq = create_initial_creatures(species_list, st.session_state.env, per_species=2)
+        creatures, uid_seq = create_initial_creatures(
+            species_list, st.session_state.floors[1]["env"], per_species=2, floor_id=1
+        )
         st.session_state.creatures = creatures
         st.session_state.uid_seq = uid_seq
     if "discovered" not in st.session_state:
         st.session_state.discovered = [sp["species_id"] for sp in species_list if sp.get("starter", True)]
     if "breed_logs" not in st.session_state:
         st.session_state.breed_logs = []
-    if "last_breed_banner" not in st.session_state:
-        st.session_state.last_breed_banner = None
+    if "defense_logs" not in st.session_state:
+        st.session_state.defense_logs = []
+    if "last_banner" not in st.session_state:
+        st.session_state.last_banner = None
+    if "event_chime" not in st.session_state:
+        st.session_state.event_chime = None
+    if "last_wave_fx" not in st.session_state:
+        st.session_state.last_wave_fx = None
 
 
-def apply_preset(preset_env: dict[str, float]) -> None:
-    st.session_state.env = dict(preset_env)
+def apply_preset_to_floor(fid: int, preset_env: dict[str, float]) -> None:
+    st.session_state.floors[fid]["env"] = dict(preset_env)
     for k, v in preset_env.items():
-        st.session_state[f"slider_{k}"] = float(v)
+        st.session_state[f"slider_{fid}_{k}"] = float(v)
 
 
 def build_evolution_dot() -> str:
     lines = [
         "digraph Evolution {",
-        '  rankdir=LR;',
-        '  bgcolor="transparent";',
+        '  rankdir=LR; bgcolor="transparent";',
         '  node [shape=box, style="rounded,filled", fontname="Sans-Serif", fontsize=10];',
         '  edge [color="#4f7c8c", arrowsize=0.70];',
     ]
@@ -100,19 +124,13 @@ def build_evolution_dot() -> str:
             if sid in discovered:
                 lines.append(f'  "{sid}" [label="{sp["name_ja"]}\\n(頂点)", fillcolor="#3f3112", fontcolor="#fef9c3", color="#facc15"];')
             else:
-                lines.append(f'  "{sid}" [label="？？？\\n(頂点・未発見)", fillcolor="#242014", fontcolor="#a19263", color="#6b5b2a", style="rounded,dashed,filled"];')
-
+                lines.append(f'  "{sid}" [label="？？？\\n(頂点)", fillcolor="#242014", fontcolor="#a19263", color="#6b5b2a", style="rounded,dashed,filled"];')
     for rule in evolution_rules:
-        t = rule["target_species_id"]
         for p in rule["parents"]:
-            lines.append(f'  "{p}" -> "{t}";')
-
-    # Connect starter shapes to Tier 3 apex species (comfort adaptation)
+            lines.append(f'  "{p}" -> "{rule["target_species_id"]}";')
     for sp in species_list:
         if sp.get("tier", 1) == 1 and sp["shape"] in apex_map:
-            target = apex_map[sp["shape"]]
-            lines.append(f'  "{sp["species_id"]}" -> "{target}" [style=dashed, color="#eab308"];')
-
+            lines.append(f'  "{sp["species_id"]}" -> "{apex_map[sp["shape"]]}" [style=dashed, color="#eab308"];')
     lines.append("}")
     return "\n".join(lines)
 
@@ -126,7 +144,7 @@ st.markdown(
       div[data-testid="stMetric"] {
         background: rgba(12, 24, 34, 0.72);
         border: 1px solid rgba(56, 232, 214, 0.18);
-        padding: 10px 14px;
+        padding: 9px 12px;
         border-radius: 10px;
       }
     </style>
@@ -137,81 +155,79 @@ st.markdown(
 # Sidebar
 with st.sidebar:
     st.title("Abyssal Terrarium")
-    st.caption("全27種（初期6 / 上位15 / 頂点6）")
+    st.caption("Phase 3 — 完成版（全27種・運営防衛）")
+
+    floor_ids = sorted(st.session_state.floors.keys())
+    active_floor = st.selectbox(
+        "表示・操作フロア",
+        options=floor_ids,
+        index=floor_ids.index(st.session_state.active_floor) if st.session_state.active_floor in floor_ids else 0,
+        format_func=lambda fid: f"{st.session_state.floors[fid]['name']}（{BIOME_THEMES[st.session_state.floors[fid]['theme_id']]['label']}）",
+    )
+    st.session_state.active_floor = active_floor
+    cur_floor = st.session_state.floors[active_floor]
 
     theme_options = list(BIOME_THEMES.keys())
     selected_theme = st.selectbox(
-        "バイオーム背景",
+        "フロア背景テーマ",
         options=theme_options,
-        index=theme_options.index(st.session_state.theme_id),
+        index=theme_options.index(cur_floor["theme_id"]),
         format_func=lambda k: BIOME_THEMES[k]["label"],
+        key=f"theme_{active_floor}",
     )
-    st.session_state.theme_id = selected_theme
+    cur_floor["theme_id"] = selected_theme
 
-    st.subheader("環境パラメータ")
-    temp = st.slider("温度 (℃)", -20.0, 60.0, float(st.session_state.env["temp"]), 1.0, key="slider_temp")
-    humidity = st.slider("湿度 (%)", 0.0, 100.0, float(st.session_state.env["humidity"]), 1.0, key="slider_humidity")
-    light = st.slider("照度 (%)", 0.0, 100.0, float(st.session_state.env["light"]), 1.0, key="slider_light")
-    nutrient = st.slider("栄養度 (%)", 0.0, 100.0, float(st.session_state.env["nutrient"]), 1.0, key="slider_nutrient")
-    miasma = st.slider("瘴気濃度 (%)", 0.0, 100.0, float(st.session_state.env["miasma"]), 1.0, key="slider_miasma")
-    st.session_state.env = {"temp": temp, "humidity": humidity, "light": light, "nutrient": nutrient, "miasma": miasma}
+    st.subheader(f"{cur_floor['name']} 基本環境")
+    env_base = cur_floor["env"]
+    t = st.slider("温度 (℃)", -20.0, 60.0, float(env_base["temp"]), 1.0, key=f"slider_{active_floor}_temp")
+    h = st.slider("湿度 (%)", 0.0, 100.0, float(env_base["humidity"]), 1.0, key=f"slider_{active_floor}_humidity")
+    l = st.slider("照度 (%)", 0.0, 100.0, float(env_base["light"]), 1.0, key=f"slider_{active_floor}_light")
+    n = st.slider("栄養度 (%)", 0.0, 100.0, float(env_base["nutrient"]), 1.0, key=f"slider_{active_floor}_nutrient")
+    m = st.slider("瘴気濃度 (%)", 0.0, 100.0, float(env_base["miasma"]), 1.0, key=f"slider_{active_floor}_miasma")
+    cur_floor["env"] = {"temp": t, "humidity": h, "light": l, "nutrient": n, "miasma": m}
 
     st.markdown("**環境プリセット**")
     preset_cols = st.columns(2)
     for idx, (label, p_env) in enumerate(ENV_PRESETS.items()):
         with preset_cols[idx % 2]:
-            st.button(label, use_container_width=True, on_click=apply_preset, args=(p_env,))
+            st.button(label, use_container_width=True, on_click=apply_preset_to_floor, args=(active_floor, p_env))
 
     st.divider()
-    st.subheader("生態系の時間進行")
-    t1, t2 = st.columns(2)
-    if t1.button("＋1日進める", use_container_width=True):
-        st.session_state.creatures, newly_ready = advance_ecosystem_days(
-            st.session_state.creatures, species_map, st.session_state.env, days=1
-        )
-        st.session_state.day += 1
-        if newly_ready:
-            names = ", ".join(c["name_ja"] for c in newly_ready[:3])
-            st.session_state.last_breed_banner = (
-                "evo",
-                f"快適環境を{APEX_COMFORT_THRESHOLD}日維持！ {names} など{len(newly_ready)}体が生態系上位種へ進化可能になりました。",
+    st.subheader("時間進行（資源産出・適応）")
+    tc1, tc2 = st.columns(2)
+    for btn_col, days in ((tc1, 1), (tc2, 5)):
+        if btn_col.button(f"＋{days}日進める", use_container_width=True):
+            st.session_state.creatures, newly_ready, gained = advance_ecosystem_days(
+                st.session_state.creatures, species_map, st.session_state.floors, days=days
             )
-    if t2.button("＋5日進める", use_container_width=True):
-        st.session_state.creatures, newly_ready = advance_ecosystem_days(
-            st.session_state.creatures, species_map, st.session_state.env, days=5
-        )
-        st.session_state.day += 5
-        if newly_ready:
-            names = ", ".join(c["name_ja"] for c in newly_ready[:3])
-            st.session_state.last_breed_banner = (
-                "evo",
-                f"快適環境を{APEX_COMFORT_THRESHOLD}日維持！ {names} など{len(newly_ready)}体が生態系上位種へ進化可能になりました。",
-            )
-
-    st.divider()
-    st.subheader("野生個体の補充")
-    starter_ids = [sp["species_id"] for sp in species_list if sp.get("starter", True)]
-    spawn_sp_id = st.selectbox("種族", options=starter_ids, format_func=lambda sid: species_map[sid]["name_ja"])
-    if st.button("＋ 1体追加", use_container_width=True):
-        new_cr = spawn_creature(species_map[spawn_sp_id], st.session_state.env, st.session_state.uid_seq)
-        st.session_state.creatures.append(new_cr)
-        st.session_state.uid_seq += 1
+            st.session_state.day += days
+            for rk, rv in gained.items():
+                st.session_state.resources[rk] += rv
+            msg = f"{days}日経過：バイオマス+{gained['biomass']} / エネルギー+{gained['energy']} / DNA片+{gained['dna_fragment']}"
+            if newly_ready:
+                msg += f" ／ {len(newly_ready)}体が頂点進化可能になりました！"
+                st.session_state.event_chime = "evo"
+            st.session_state.last_banner = ("evo" if newly_ready else "info", msg)
 
     st.divider()
     st.subheader("セーブ / ロード")
     save_json = export_save_json(
-        st.session_state.theme_id,
-        st.session_state.env,
+        st.session_state.day,
+        st.session_state.wave_num,
+        st.session_state.core_hp,
+        st.session_state.resources,
+        st.session_state.floors,
+        st.session_state.active_floor,
         st.session_state.creatures,
         st.session_state.uid_seq,
         st.session_state.discovered,
         st.session_state.breed_logs,
-        day=st.session_state.day,
+        st.session_state.defense_logs,
     )
     st.download_button(
         "セーブJSONを保存",
         data=save_json.encode("utf-8"),
-        file_name="abyssal_save.json",
+        file_name="abyssal_save_v3.json",
         mime="application/json",
         use_container_width=True,
     )
@@ -221,204 +237,308 @@ with st.sidebar:
         if err:
             st.error(err)
         else:
-            st.session_state.day = int(loaded.get("day", 1))
-            st.session_state.theme_id = loaded["theme_id"]
-            apply_preset(loaded["env"])
+            st.session_state.day = int(loaded["day"])
+            st.session_state.wave_num = int(loaded["wave_num"])
+            st.session_state.core_hp = int(loaded["core_hp"])
+            st.session_state.resources = dict(loaded["resources"])
+            st.session_state.floors = {int(k): v for k, v in loaded["floors"].items()}
+            st.session_state.active_floor = int(loaded["active_floor"])
             st.session_state.creatures = loaded["creatures"]
             st.session_state.uid_seq = int(loaded["uid_seq"])
-            st.session_state.discovered = loaded.get("discovered_species", starter_ids)
+            st.session_state.discovered = loaded.get("discovered_species", [])
             st.session_state.breed_logs = loaded.get("breed_logs", [])
+            st.session_state.defense_logs = loaded.get("defense_logs", [])
             st.success("セーブデータを復元しました。")
 
-    if st.button("生態系をリセット", use_container_width=True):
-        st.session_state.day = 1
-        creatures, uid_seq = create_initial_creatures(species_list, st.session_state.env, per_species=2)
-        st.session_state.creatures = creatures
-        st.session_state.uid_seq = uid_seq
-        st.session_state.discovered = [sp["species_id"] for sp in species_list if sp.get("starter", True)]
-        st.session_state.breed_logs = []
-        st.session_state.last_breed_banner = None
-
-# Update fitness from individual genes
-creatures = update_creature_states(st.session_state.creatures, species_map, st.session_state.env)
-st.session_state.creatures = creatures
-
-# KPIs
-total_count = len(creatures)
-thriving_count = sum(1 for c in creatures if c["status"] == "thriving")
-ready_evolve = [c for c in creatures if c.get("can_evolve")]
-discovered_count = len(st.session_state.discovered)
-
-k1, k2, k3, k4, k5 = st.columns(5)
-k1.metric("経過日数", f"Day {st.session_state.day}")
-k2.metric("総個体数", f"{total_count} 体")
-k3.metric("繁栄中（快適）", f"{thriving_count} 体")
-k4.metric("頂点進化可能", f"{len(ready_evolve)} 体")
-k5.metric("発見済み図鑑", f"{discovered_count} / {len(species_list)} 種")
-
-# Embedded live ecosystem canvas
-assets_payload = build_asset_payload(BASE_DIR, species_list, st.session_state.theme_id)
-state_payload = {
-    "day": st.session_state.day,
-    "apex_threshold": APEX_COMFORT_THRESHOLD,
-    "env": st.session_state.env,
-    "theme": BIOME_THEMES[st.session_state.theme_id],
-    "species": species_list,
-    "creatures": creatures,
-    "assets": assets_payload,
-}
-safe_json = json.dumps(state_payload, ensure_ascii=False).replace("</", "<\\/")
-components.html(template_html.replace("/*__INITIAL_STATE__*/", safe_json), height=520, scrolling=False)
-
-# Tabs
-tab_breed, tab_apex, tab_list, tab_dex, tab_tree, tab_log = st.tabs(
-    ["交配ラボ", "快適進化（頂点種）", "個体一覧", "生物図鑑", "進化系統樹", "発見・進化ログ"]
-)
-
-with tab_breed:
-    if st.session_state.last_breed_banner:
-        kind, msg = st.session_state.last_breed_banner
-        if kind == "evo":
-            st.success(msg)
-        elif kind == "mut":
-            st.warning(msg)
-        else:
-            st.info(msg)
-
-    creature_by_uid = {c["uid"]: c for c in creatures}
-    options = [c["uid"] for c in creatures]
-    fmt = lambda uid: (
-        f"{creature_by_uid[uid]['name_ja']} ({uid}) / 第{creature_by_uid[uid]['generation']}世代"
-        f" / 適合度{round(creature_by_uid[uid]['fitness']*100)}%"
-    )
-
-    col_a, col_b = st.columns(2)
-    with col_a:
-        parent_a_id = st.selectbox("親個体 A", options=options, index=0, format_func=fmt, key="parent_a")
-    with col_b:
-        default_b = 2 if len(options) > 2 else (1 if len(options) > 1 else 0)
-        parent_b_id = st.selectbox("親個体 B", options=options, index=default_b, format_func=fmt, key="parent_b")
-
-    pa = creature_by_uid[parent_a_id]
-    pb = creature_by_uid[parent_b_id]
-    mut_rate = evaluate_mutation_rate(pa, pb)
-    evo = preview_evolution(pa, pb, st.session_state.env, evolution_rules)
-
-    p1, p2, p3 = st.columns(3)
-    p1.metric("予測突然変異率", f"{mut_rate*100:.1f}%")
-    if evo:
-        target_name = species_map[evo["target_species_id"]]["name_ja"]
-        shown_name = target_name if evo["target_species_id"] in st.session_state.discovered else "？？？"
-        p2.metric("進化候補", shown_name)
-        p3.metric("進化発生率", f"{evo['chance']*100:.0f}%")
-        if evo["condition_met"]:
-            st.success(f"進化条件を達成中: {evo['hint']}")
-        else:
-            st.caption("進化条件が未達のため低確率です。不足: " + " / ".join(evo["missing"]))
-    else:
-        p2.metric("進化候補", "なし（遺伝子交叉）")
-        p3.metric("進化発生率", "0%")
-
-    if st.button("交配を実行する", type="primary", use_container_width=True, disabled=(parent_a_id == parent_b_id)):
-        child, report = breed_creatures(
-            pa, pb, st.session_state.env, species_map, evolution_rules, st.session_state.uid_seq
-        )
-        st.session_state.creatures.append(child)
-        st.session_state.uid_seq += 1
-        st.session_state.breed_logs.insert(0, report)
-
-        if child["species_id"] not in st.session_state.discovered:
-            st.session_state.discovered.append(child["species_id"])
-            st.session_state.last_breed_banner = (
-                "evo",
-                f"新種発見！『{child['name_ja']}』（{child['uid']}）が誕生し、図鑑と系統樹に登録されました！",
-            )
-        elif report["is_evolution"]:
-            st.session_state.last_breed_banner = (
-                "evo",
-                f"上位進化が発生！『{child['name_ja']}』（{child['uid']}）が誕生しました。",
-            )
-        elif report["is_mutation"]:
-            st.session_state.last_breed_banner = (
-                "mut",
-                f"突然変異が発生！『{child['name_ja']}』（{child['uid']}）の環境耐性が変化しました。",
-            )
-        else:
-            st.session_state.last_breed_banner = (
-                "info",
-                f"交配完了：『{child['name_ja']}』（{child['uid']}）が誕生しました。",
-            )
+    if st.button("新規データでやり直す", use_container_width=True):
+        st.session_state.clear()
         st.rerun()
 
-with tab_apex:
+# Recompute creature states across all floors
+st.session_state.creatures = update_all_creatures_by_floors(
+    st.session_state.creatures, species_map, st.session_state.floors
+)
+creatures = st.session_state.creatures
+floor_creatures = [c for c in creatures if int(c.get("floor_id", 1)) == active_floor]
+eff_env = compute_effective_env(cur_floor["env"], cur_floor.get("props", []))
+
+# Top KPI bar
+res = st.session_state.resources
+k1, k2, k3, k4, k5, k6 = st.columns(6)
+k1.metric("経過 / コアHP", f"D{st.session_state.day} / {st.session_state.core_hp}%")
+k2.metric("バイオマス", f"{res['biomass']}")
+k3.metric("エネルギー", f"{res['energy']}")
+k4.metric("DNA片", f"{res['dna_fragment']}")
+k5.metric("図鑑発見", f"{len(st.session_state.discovered)} / {len(species_list)}")
+k6.metric("総戦力", f"{sum(calculate_floor_defense(creatures, species_map, f) for f in st.session_state.floors):.0f}")
+
+if st.session_state.last_banner:
+    kind, msg = st.session_state.last_banner
+    if kind == "evo":
+        st.success(msg)
+    elif kind == "mut":
+        st.warning(msg)
+    elif kind == "err":
+        st.error(msg)
+    else:
+        st.info(msg)
+
+# Render active floor live canvas
+assets_payload = build_asset_payload(BASE_DIR, species_list, cur_floor["theme_id"])
+state_payload = {
+    "day": st.session_state.day,
+    "floor_name": cur_floor["name"],
+    "apex_threshold": APEX_COMFORT_THRESHOLD,
+    "env": eff_env,
+    "theme": BIOME_THEMES[cur_floor["theme_id"]],
+    "props": cur_floor.get("props", []),
+    "species": species_list,
+    "creatures": floor_creatures,
+    "assets": assets_payload,
+    "event_chime": st.session_state.event_chime,
+    "last_wave": st.session_state.last_wave_fx,
+}
+st.session_state.event_chime = None
+st.session_state.last_wave_fx = None
+
+safe_json = json.dumps(state_payload, ensure_ascii=False).replace("</", "<\\/")
+components.html(template_html.replace("/*__INITIAL_STATE__*/", safe_json), height=490, scrolling=False)
+
+# Tabs
+tab_ops, tab_wave, tab_breed, tab_apex, tab_dex, tab_tree = st.tabs(
+    ["フロア・装置運営", "侵入者Wave防衛", "交配ラボ", "快適進化（頂点種）", "図鑑・個体一覧", "進化系統樹・ログ"]
+)
+
+with tab_ops:
+    c_exp, c_prop = st.columns([1, 1.3])
+    with c_exp:
+        st.subheader("階層拡張")
+        next_fid = len(st.session_state.floors) + 1
+        if next_fid <= MAX_FLOORS:
+            cost = FLOOR_EXPANSION_COSTS[next_fid]
+            can_buy = res["biomass"] >= cost["biomass"] and res["energy"] >= cost["energy"]
+            st.write(f"次の階層：**第{next_fid}階層**（コスト：バイオマス `{cost['biomass']}` / エネルギー `{cost['energy']}`）")
+            if st.button(f"第{next_fid}階層を開削する", disabled=not can_buy, type="primary", use_container_width=True):
+                res["biomass"] -= cost["biomass"]
+                res["energy"] -= cost["energy"]
+                theme_id = "thermal_vent" if next_fid % 2 == 0 else "damp_cavern"
+                st.session_state.floors[next_fid] = {
+                    "name": f"第{next_fid}階層",
+                    "theme_id": theme_id,
+                    "env": dict(BIOME_THEMES[theme_id]["default_env"]),
+                    "props": [],
+                }
+                st.session_state.active_floor = next_fid
+                st.session_state.last_banner = ("evo", f"第{next_fid}階層を開削しました！サイドバーから移動できます。")
+                st.rerun()
+        else:
+            st.success("全5階層を開放済みです！")
+
+        st.divider()
+        st.subheader("野生個体の補充（現在フロア）")
+        starter_ids = [sp["species_id"] for sp in species_list if sp.get("starter", True)]
+        spawn_sp_id = st.selectbox("種族", options=starter_ids, format_func=lambda sid: species_map[sid]["name_ja"])
+        spawn_cost = 25
+        if st.button(f"＋1体召喚（バイオマス {spawn_cost}）", disabled=(res["biomass"] < spawn_cost), use_container_width=True):
+            res["biomass"] -= spawn_cost
+            new_cr = spawn_creature(species_map[spawn_sp_id], eff_env, st.session_state.uid_seq, floor_id=active_floor)
+            st.session_state.creatures.append(new_cr)
+            st.session_state.uid_seq += 1
+            st.rerun()
+
+        st.divider()
+        st.subheader("個体のフロア移動")
+        if len(st.session_state.floors) > 1 and floor_creatures:
+            move_id = st.selectbox(
+                "移動させる個体",
+                options=[c["uid"] for c in floor_creatures],
+                format_func=lambda uid: f"{next(x['name_ja'] for x in floor_creatures if x['uid']==uid)} ({uid})",
+            )
+            dest_options = [fid for fid in sorted(st.session_state.floors.keys()) if fid != active_floor]
+            dest_fid = st.selectbox("移動先", options=dest_options, format_func=lambda fid: st.session_state.floors[fid]["name"])
+            if st.button("移動を実行", use_container_width=True):
+                for c in st.session_state.creatures:
+                    if c["uid"] == move_id:
+                        c["floor_id"] = dest_fid
+                        break
+                st.session_state.last_banner = ("info", f"{move_id} を第{dest_fid}階層へ移動しました。")
+                st.rerun()
+        else:
+            st.caption("第2階層を開削すると、個体をフロア間で再配置できます。")
+
+    with c_prop:
+        st.subheader(f"{cur_floor['name']} の環境装置")
+        st.caption(f"実効環境値 → 温度 `{eff_env['temp']}℃` / 湿度 `{eff_env['humidity']}%` / 照度 `{eff_env['light']}%` / 栄養 `{eff_env['nutrient']}%` / 瘴気 `{eff_env['miasma']}%`")
+        p_cols = st.columns(2)
+        for idx, (pid, meta) in enumerate(PROP_CATALOG.items()):
+            with p_cols[idx % 2]:
+                with st.container(border=True):
+                    st.markdown(f"**{meta['name_ja']}**  \n{meta['desc']}")
+                    st.caption(f"費用: バイオマス `{meta['cost_biomass']}` / エネルギー `{meta['cost_energy']}`")
+                    affordable = res["biomass"] >= meta["cost_biomass"] and res["energy"] >= meta["cost_energy"]
+                    if st.button("設置", key=f"buy_{pid}", disabled=(not affordable or len(cur_floor["props"]) >= 6), use_container_width=True):
+                        res["biomass"] -= meta["cost_biomass"]
+                        res["energy"] -= meta["cost_energy"]
+                        cur_floor["props"].append({"prop_id": pid, "name_ja": meta["name_ja"], "color": meta["color"]})
+                        st.session_state.event_chime = "evo"
+                        st.rerun()
+
+        if cur_floor["props"]:
+            st.markdown("**設置済みの装置（最大6基）**")
+            for i, p in enumerate(cur_floor["props"]):
+                rc1, rc2 = st.columns([3, 1])
+                rc1.write(f"• {p['name_ja']}")
+                if rc2.button("撤去", key=f"rm_{active_floor}_{i}", use_container_width=True):
+                    cur_floor["props"].pop(i)
+                    st.rerun()
+
+with tab_wave:
+    wave = build_wave_preview(st.session_state.wave_num)
+    w1, w2, w3 = st.columns(3)
+    w1.metric("次回の侵入者", wave["name_ja"])
+    w2.metric("侵入者戦力", f"{wave['power']}")
+    total_def = sum(calculate_floor_defense(creatures, species_map, f) for f in st.session_state.floors)
+    w3.metric("ダンジョン総防衛力", f"{total_def:.0f}")
+
     st.caption(
-        f"個体の適合度が 72%以上（繁栄）のまま **連続{APEX_COMFORT_THRESHOLD}日** 過ごすと、"
-        "同系統の**生態系頂点種（Tier 3）**へ進化できます。サイドバーの「＋1日進める / ＋5日進める」で時間を進めてください。"
+        f"撃退報酬：バイオマス `+{wave['rewards']['biomass']}` / エネルギー `+{wave['rewards']['energy']}` / DNA片 `+{wave['rewards']['dna_fragment']}`"
     )
+    if st.button("侵入者Waveを迎撃開始！", type="primary", use_container_width=True, disabled=(st.session_state.core_hp <= 0)):
+        result = resolve_wave(st.session_state.wave_num, st.session_state.floors, creatures, species_map)
+        st.session_state.defense_logs.insert(0, result)
+        for rk, rv in result["rewards"].items():
+            res[rk] += rv
+        st.session_state.core_hp = max(0, st.session_state.core_hp - result["core_damage"])
+        st.session_state.last_wave_fx = {
+            "floor_match": True,
+            "victory": result["victory"],
+            "color": result["enemy_color"],
+        }
+        if result["victory"]:
+            st.session_state.wave_num += 1
+            st.session_state.last_banner = ("evo", f"撃退成功！ {result['enemy_name']} を退け、報酬を獲得しました。")
+        else:
+            st.session_state.last_banner = ("err", f"突破されました…コアHP -{result['core_damage']}%（生物を増やすか上位進化させて再挑戦！）")
+        st.rerun()
+
+    st.markdown("**階層別 防衛戦力**")
+    def_rows = [
+        {
+            "階層": st.session_state.floors[fid]["name"],
+            "配置個体数": sum(1 for c in creatures if int(c.get("floor_id", 1)) == fid),
+            "防衛戦力": calculate_floor_defense(creatures, species_map, fid),
+        }
+        for fid in sorted(st.session_state.floors.keys())
+    ]
+    st.dataframe(pd.DataFrame(def_rows), use_container_width=True, hide_index=True)
+
+    if st.session_state.defense_logs:
+        st.markdown("**過去のWave迎撃ログ**")
+        d_rows = [
+            {
+                "時刻": r["timestamp"],
+                "Wave": r["wave"],
+                "侵入者": r["enemy_name"],
+                "結果": "撃退成功" if r["victory"] else f"突破（コア-{r['core_damage']}%）",
+                "敵残存": r["remaining_enemy"],
+            }
+            for r in st.session_state.defense_logs
+        ]
+        st.dataframe(pd.DataFrame(d_rows), use_container_width=True, hide_index=True)
+
+with tab_breed:
+    if len(floor_creatures) < 2:
+        st.info("交配には現在フロアに2体以上の個体が必要です。野生個体を補充するか、他フロアから移動させてください。")
+    else:
+        c_by_uid = {c["uid"]: c for c in floor_creatures}
+        opts = [c["uid"] for c in floor_creatures]
+        fmt = lambda uid: f"{c_by_uid[uid]['name_ja']} ({uid}) / 第{c_by_uid[uid]['generation']}世代 / 適合度{round(c_by_uid[uid]['fitness']*100)}%"
+        ca, cb = st.columns(2)
+        pa_id = ca.selectbox("親個体 A", options=opts, index=0, format_func=fmt)
+        pb_id = cb.selectbox("親個体 B", options=opts, index=(2 if len(opts) > 2 else 1), format_func=fmt)
+        pa, pb = c_by_uid[pa_id], c_by_uid[pb_id]
+        mut_rate = evaluate_mutation_rate(pa, pb)
+        evo = preview_evolution(pa, pb, eff_env, evolution_rules)
+
+        p1, p2, p3 = st.columns(3)
+        p1.metric("予測突然変異率", f"{mut_rate*100:.1f}%")
+        if evo:
+            shown = species_map[evo["target_species_id"]]["name_ja"] if evo["target_species_id"] in st.session_state.discovered else "？？？"
+            p2.metric("進化候補", shown)
+            p3.metric("進化発生率", f"{evo['chance']*100:.0f}%")
+            if evo["condition_met"]:
+                st.success(f"進化条件を達成中: {evo['hint']}")
+            else:
+                st.caption("不足条件: " + " / ".join(evo["missing"]))
+        else:
+            p2.metric("進化候補", "なし（遺伝子交叉）")
+            p3.metric("進化発生率", "0%")
+
+        dna_cost = 10
+        can_breed = (pa_id != pb_id) and (res["dna_fragment"] >= dna_cost)
+        if st.button(f"交配を実行する（DNA片 {dna_cost}）", type="primary", use_container_width=True, disabled=not can_breed):
+            res["dna_fragment"] -= dna_cost
+            child, report = breed_creatures(
+                pa, pb, eff_env, species_map, evolution_rules, st.session_state.uid_seq, floor_id=active_floor
+            )
+            st.session_state.creatures.append(child)
+            st.session_state.uid_seq += 1
+            st.session_state.breed_logs.insert(0, report)
+            if child["species_id"] not in st.session_state.discovered:
+                st.session_state.discovered.append(child["species_id"])
+                st.session_state.event_chime = "evo"
+                st.session_state.last_banner = ("evo", f"新種発見！『{child['name_ja']}』（{child['uid']}）が誕生しました！")
+            elif report["is_evolution"]:
+                st.session_state.event_chime = "evo"
+                st.session_state.last_banner = ("evo", f"上位進化！『{child['name_ja']}』（{child['uid']}）が誕生しました。")
+            elif report["is_mutation"]:
+                st.session_state.last_banner = ("mut", f"突然変異！『{child['name_ja']}』（{child['uid']}）が誕生しました。")
+            else:
+                st.session_state.last_banner = ("info", f"交配完了：『{child['name_ja']}』（{child['uid']}）が誕生しました。")
+            st.rerun()
+
+with tab_apex:
+    ready_evolve = [c for c in creatures if c.get("can_evolve")]
+    st.caption(f"適合度72%以上（繁栄）を**連続{APEX_COMFORT_THRESHOLD}日**維持すると、生態系頂点種（Tier 3）へ進化可能です。")
     if ready_evolve:
         for cr in ready_evolve:
             sp_cur = species_map[cr["species_id"]]
-            target_id = apex_map[sp_cur["shape"]]
-            sp_target = species_map[target_id]
+            sp_target = species_map[apex_map[sp_cur["shape"]]]
             with st.container(border=True):
-                c_left, c_right = st.columns([3, 1])
-                c_left.markdown(
-                    f"**{cr['name_ja']} ({cr['uid']})** → **`{sp_target['name_ja']}`**（生態系頂点種）  \n"
-                    f"快適継続: `{cr['comfort_days']} / {APEX_COMFORT_THRESHOLD} 日` / 適合度 `{cr['fitness']*100:.0f}%`"
-                )
-                if c_right.button("頂点進化させる", key=f"evo_{cr['uid']}", type="primary", use_container_width=True):
-                    evolved, report = evolve_creature_to_apex(cr, st.session_state.env, species_map, apex_map)
+                c_l, c_r = st.columns([3, 1])
+                c_l.markdown(f"**{cr['name_ja']} ({cr['uid']})** [第{cr['floor_id']}階層] → **`{sp_target['name_ja']}`**")
+                if c_r.button("頂点進化", key=f"evo_{cr['uid']}", type="primary", use_container_width=True):
+                    evolved, report = evolve_creature_to_apex(cr, eff_env, species_map, apex_map)
                     idx = next(i for i, x in enumerate(st.session_state.creatures) if x["uid"] == cr["uid"])
                     st.session_state.creatures[idx] = evolved
                     st.session_state.breed_logs.insert(0, report)
-                    is_new = evolved["species_id"] not in st.session_state.discovered
-                    if is_new:
+                    if evolved["species_id"] not in st.session_state.discovered:
                         st.session_state.discovered.append(evolved["species_id"])
-                    st.session_state.last_breed_banner = (
-                        "evo",
-                        f"頂点進化完了！『{evolved['name_ja']}』（{evolved['uid']}）へ覚醒しました！"
-                        + ("（図鑑に新規登録！）" if is_new else ""),
-                    )
+                    st.session_state.event_chime = "evo"
+                    st.session_state.last_banner = ("evo", f"頂点進化完了！『{evolved['name_ja']}』へ覚醒しました！")
                     st.rerun()
     else:
-        st.info("現在、進化条件（快適継続5日）を満たした個体はいません。環境を最適値に合わせて時間を進めてください。")
+        st.info("現在、進化条件を達成した個体はいません。")
 
-    st.markdown("**快適継続ゲージ一覧（Tier 1〜2）**")
-    prog_rows = [
-        {
-            "ID": c["uid"],
-            "種族名": c["name_ja"],
-            "適合度(%)": round(c["fitness"] * 100, 1),
-            "状態": status_label_ja(c["status"]),
-            "快適日数": f"{c['comfort_days']} / {APEX_COMFORT_THRESHOLD}",
-            "進化可否": "進化可能" if c.get("can_evolve") else "-",
-        }
-        for c in creatures
-        if species_map[c["species_id"]].get("tier", 1) < 3
-    ]
-    if prog_rows:
-        st.dataframe(pd.DataFrame(prog_rows), use_container_width=True, hide_index=True)
-
-with tab_list:
+with tab_dex:
+    st.subheader("個体一覧（全階層）")
     df = pd.DataFrame(
         [
             {
                 "ID": c["uid"],
+                "階層": f"第{c['floor_id']}階層",
                 "種族名": c["name_ja"],
                 "Tier": species_map[c["species_id"]].get("tier", 1),
-                "世代": c["generation"],
                 "適合度(%)": round(c["fitness"] * 100, 1),
                 "状態": status_label_ja(c["status"]),
-                "快適日数": f"{c['comfort_days']} / {APEX_COMFORT_THRESHOLD}" if species_map[c["species_id"]].get("tier", 1) < 3 else "頂点",
-                "最適温度(℃)": c["genes"]["temp_opt"],
-                "最適湿度(%)": c["genes"]["humidity_opt"],
+                "快適日数": f"{c['comfort_days']}/{APEX_COMFORT_THRESHOLD}" if species_map[c["species_id"]].get("tier", 1) < 3 else "頂点",
             }
             for c in creatures
         ]
     )
     st.dataframe(df, use_container_width=True, hide_index=True)
 
-with tab_dex:
+    st.subheader(f"生物図鑑（{len(st.session_state.discovered)} / {len(species_list)} 種）")
     discovered_set = set(st.session_state.discovered)
     cols = st.columns(3)
     for idx, sp in enumerate(species_list):
@@ -426,43 +546,31 @@ with tab_dex:
             with st.container(border=True):
                 tier = sp.get("tier", 1)
                 if sp["species_id"] in discovered_set:
-                    tag = "頂点種" if tier == 3 else ("上位進化種" if tier == 2 else "初期種")
-                    st.markdown(f"**{sp['name_ja']}** `[{tag}]`  \n*{sp['name_en']}*")
+                    tag = "頂点" if tier == 3 else ("上位" if tier == 2 else "初期")
+                    st.markdown(f"**{sp['name_ja']}** `[{tag}]`")
                     st.caption(sp["description"])
-                    opt = sp["opt_env"]
-                    st.write(
-                        f"基準最適: 温度 `{opt['temp']}℃` / 湿度 `{opt['humidity']}%` / "
-                        f"照度 `{opt['light']}%` / 栄養 `{opt['nutrient']}%` / 瘴気 `{opt['miasma']}%`"
-                    )
                 else:
                     if tier == 3:
-                        st.markdown("**？？？** `[未発見・生態系頂点種]`")
-                        st.caption("ヒント：同系統の生物を快適状態（適合度72%以上）で5日連続維持して進化")
+                        st.markdown("**？？？** `[頂点・未発見]`")
+                        st.caption("快適状態（適合度72%以上）を5日連続維持")
                     else:
                         rule = next((r for r in evolution_rules if r["target_species_id"] == sp["species_id"]), None)
-                        hint = rule["hint"] if rule else "未知の条件"
-                        st.markdown("**？？？** `[未発見・上位種]`")
-                        st.caption(f"ヒント：{hint}")
+                        st.markdown("**？？？** `[上位・未発見]`")
+                        st.caption(f"ヒント：{rule['hint'] if rule else '未知の条件'}")
 
 with tab_tree:
     st.graphviz_chart(build_evolution_dot(), use_container_width=True)
-    st.caption("実線：異種交配による上位進化（15種） ／ 金破線：快適環境を5日維持した生態系頂点進化（6種）")
-
-with tab_log:
-    if not st.session_state.breed_logs:
-        st.caption("まだ交配・進化記録がありません。")
-    else:
-        log_df = pd.DataFrame(
+    if st.session_state.breed_logs:
+        st.subheader("発見・進化ログ")
+        l_df = pd.DataFrame(
             [
                 {
                     "時刻": r["timestamp"],
                     "個体": f"{r['child_name']} ({r['child_uid']})",
-                    "世代": r["generation"],
                     "経路": f"{r['parent_a']} × {r['parent_b']}",
                     "結果": "頂点進化" if r.get("is_apex") else ("上位進化" if r["is_evolution"] else ("突然変異" if r["is_mutation"] else "通常継承")),
-                    "適合度(%)": round(r["fitness"] * 100, 1),
                 }
                 for r in st.session_state.breed_logs
             ]
         )
-        st.dataframe(log_df, use_container_width=True, hide_index=True)
+        st.dataframe(l_df, use_container_width=True, hide_index=True)
