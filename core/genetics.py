@@ -23,19 +23,12 @@ def clamp(val: float, low: float, high: float) -> float:
 def evaluate_mutation_rate(parent_a: dict[str, Any], parent_b: dict[str, Any]) -> float:
     avg_fit = (float(parent_a["fitness"]) + float(parent_b["fitness"])) / 2.0
     stress = 1.0 - avg_fit
-    rate = 0.08 + stress * 0.57
-    return round(clamp(rate, 0.08, 0.65), 3)
+    return round(clamp(0.08 + stress * 0.57, 0.08, 0.65), 3)
 
 
 def check_condition_met(env: dict[str, float], condition: dict[str, float]) -> tuple[bool, list[str]]:
     missing: list[str] = []
-    label_map = {
-        "temp": "温度",
-        "humidity": "湿度",
-        "light": "照度",
-        "nutrient": "栄養度",
-        "miasma": "瘴気",
-    }
+    label_map = {"temp": "温度", "humidity": "湿度", "light": "照度", "nutrient": "栄養度", "miasma": "瘴気"}
     for cond_key, threshold in condition.items():
         if cond_key.endswith("_min"):
             env_key = cond_key[:-4]
@@ -77,6 +70,7 @@ def breed_creatures(
     species_map: dict[str, dict[str, Any]],
     rules: list[dict[str, Any]],
     uid_num: int,
+    floor_id: int = 1,
     rng: random.Random | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     r = rng or random.Random()
@@ -93,8 +87,6 @@ def breed_creatures(
         target_id = parent_a["species_id"] if r.random() < (weight_a / (weight_a + weight_b)) else parent_b["species_id"]
 
     target_sp = species_map[target_id]
-    genes_a = parent_a["genes"]
-    genes_b = parent_b["genes"]
     child_genes: dict[str, float] = {}
     mutated_traits: list[str] = []
 
@@ -102,44 +94,30 @@ def breed_creatures(
         min_v, max_v = ENV_RANGES[env_key]
         span = max_v - min_v
         alpha = r.uniform(0.35, 0.65)
-        base_val = genes_a[g_key] * alpha + genes_b[g_key] * (1.0 - alpha)
+        base_val = parent_a["genes"][g_key] * alpha + parent_b["genes"][g_key] * (1.0 - alpha)
         if is_evolution:
             base_val = base_val * 0.35 + target_sp["opt_env"][env_key] * 0.65
         else:
             base_val = base_val * 0.88 + env[env_key] * 0.12
 
         if r.random() < mut_rate:
-            delta = r.uniform(-0.14, 0.14) * span
-            base_val += delta
+            base_val += r.uniform(-0.14, 0.14) * span
             mutated_traits.append(env_key)
 
         child_genes[g_key] = round(clamp(base_val, min_v, max_v), 1)
 
     is_mutation = len(mutated_traits) > 0 and not is_evolution
-
-    size_base = (parent_a["size"] + parent_b["size"]) / 2.0
-    if is_evolution:
-        size_base = target_sp["base_size"] * r.uniform(0.94, 1.12)
-    else:
-        size_base *= r.uniform(0.92, 1.10) + (0.08 if is_mutation else 0.0)
-
-    speed_base = (parent_a["speed"] + parent_b["speed"]) / 2.0
-    if is_evolution:
-        speed_base = target_sp["base_speed"] * r.uniform(0.92, 1.10)
-    else:
-        speed_base *= r.uniform(0.90, 1.12)
-
+    size_base = target_sp["base_size"] * r.uniform(0.94, 1.12) if is_evolution else ((parent_a["size"] + parent_b["size"]) / 2.0) * (r.uniform(0.92, 1.10) + (0.08 if is_mutation else 0.0))
+    speed_base = target_sp["base_speed"] * r.uniform(0.92, 1.10) if is_evolution else ((parent_a["speed"] + parent_b["speed"]) / 2.0) * r.uniform(0.90, 1.12)
     biolum_base = (parent_a["biolum"] + parent_b["biolum"]) / 2.0 + r.uniform(-0.08, 0.10)
-    hue_shift = int(((parent_a["hue_shift"] + parent_b["hue_shift"]) / 2.0) + r.randint(-18, 18))
-    if is_mutation:
-        hue_shift += r.choice([-35, 35])
-    hue_shift = max(-180, min(180, hue_shift))
+    hue_shift = max(-180, min(180, int(((parent_a["hue_shift"] + parent_b["hue_shift"]) / 2.0) + r.randint(-18, 18) + (r.choice([-35, 35]) if is_mutation else 0))))
 
     fitness = calculate_fitness(env, genes_to_opt_env(child_genes))
     child = {
         "uid": f"cr_{uid_num:04d}",
         "species_id": target_id,
         "name_ja": target_sp["name_ja"],
+        "floor_id": int(floor_id),
         "generation": max(int(parent_a["generation"]), int(parent_b["generation"])) + 1,
         "parents": [parent_a["uid"], parent_b["uid"]],
         "genes": child_genes,
@@ -180,18 +158,14 @@ def evolve_creature_to_apex(
     species_map: dict[str, dict[str, Any]],
     apex_map: dict[str, str],
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """快適環境を維持した個体を、同系統の生態系上位種（Tier 3）へ進化させる。"""
     old_sp = species_map[creature["species_id"]]
-    shape = old_sp["shape"]
-    target_id = apex_map[shape]
+    target_id = apex_map[old_sp["shape"]]
     target_sp = species_map[target_id]
 
-    # 快適環境にさらに同調するよう遺伝子を最適化
     new_genes: dict[str, float] = {}
     for g_key, env_key in GENE_TO_ENV_KEY.items():
         min_v, max_v = ENV_RANGES[env_key]
-        cur_g = float(creature["genes"][g_key])
-        adapted = cur_g * 0.45 + float(env[env_key]) * 0.55
+        adapted = float(creature["genes"][g_key]) * 0.45 + float(env[env_key]) * 0.55
         new_genes[g_key] = round(clamp(adapted, min_v, max_v), 1)
 
     fitness = calculate_fitness(env, genes_to_opt_env(new_genes))

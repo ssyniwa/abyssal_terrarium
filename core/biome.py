@@ -5,6 +5,8 @@ import mimetypes
 from pathlib import Path
 from typing import Any
 
+MAX_FLOORS = 5
+
 ENV_RANGES: dict[str, tuple[float, float]] = {
     "temp": (-20.0, 60.0),
     "humidity": (0.0, 100.0),
@@ -25,25 +27,13 @@ BIOME_THEMES: dict[str, dict[str, Any]] = {
     "damp_cavern": {
         "label": "湿潤の鐘乳洞",
         "image_file": "assets/biomes/bg_damp_cavern.webp",
-        "default_env": {
-            "temp": 18.0,
-            "humidity": 76.0,
-            "light": 20.0,
-            "nutrient": 60.0,
-            "miasma": 18.0,
-        },
+        "default_env": {"temp": 18.0, "humidity": 76.0, "light": 20.0, "nutrient": 60.0, "miasma": 18.0},
         "colors": ["#07131a", "#0d2530", "#091820"],
     },
     "thermal_vent": {
         "label": "深層熱水孔",
         "image_file": "assets/biomes/bg_thermal_vent.webp",
-        "default_env": {
-            "temp": 42.0,
-            "humidity": 38.0,
-            "light": 32.0,
-            "nutrient": 52.0,
-            "miasma": 34.0,
-        },
+        "default_env": {"temp": 42.0, "humidity": 38.0, "light": 32.0, "nutrient": 52.0, "miasma": 34.0},
         "colors": ["#1a0b09", "#2c130e", "#120706"],
     },
 }
@@ -57,9 +47,81 @@ ENV_PRESETS: dict[str, dict[str, float]] = {
     "冷湿の回廊": {"temp": 6.0, "humidity": 78.0, "light": 25.0, "nutrient": 55.0, "miasma": 12.0},
 }
 
+# 環境装置（フロアに配置すると環境値に常時ボーナスを与える）
+PROP_CATALOG: dict[str, dict[str, Any]] = {
+    "glow_moss": {
+        "name_ja": "発光苔ベッド",
+        "desc": "照度+12 / 湿度+10",
+        "cost_biomass": 40,
+        "cost_energy": 15,
+        "delta": {"light": 12.0, "humidity": 10.0},
+        "color": "#4ade80",
+    },
+    "hydro_vent": {
+        "name_ja": "小型熱水孔",
+        "desc": "温度+14 / 湿度-6",
+        "cost_biomass": 50,
+        "cost_energy": 25,
+        "delta": {"temp": 14.0, "humidity": -6.0},
+        "color": "#ff6b35",
+    },
+    "frost_crystal": {
+        "name_ja": "氷結結晶柱",
+        "desc": "温度-14 / 瘴気-8",
+        "cost_biomass": 50,
+        "cost_energy": 25,
+        "delta": {"temp": -14.0, "miasma": -8.0},
+        "color": "#7cc6fe",
+    },
+    "humus_basin": {
+        "name_ja": "腐植栄養盤",
+        "desc": "栄養+18 / 湿度+6",
+        "cost_biomass": 45,
+        "cost_energy": 15,
+        "delta": {"nutrient": 18.0, "humidity": 6.0},
+        "color": "#f5b841",
+    },
+    "miasma_pipe": {
+        "name_ja": "瘴気噴出管",
+        "desc": "瘴気+22 / 照度-8",
+        "cost_biomass": 55,
+        "cost_energy": 20,
+        "delta": {"miasma": 22.0, "light": -8.0},
+        "color": "#c084fc",
+    },
+    "skylight_mirror": {
+        "name_ja": "天窓集光鏡",
+        "desc": "照度+24 / 温度+4",
+        "cost_biomass": 60,
+        "cost_energy": 30,
+        "delta": {"light": 24.0, "temp": 4.0},
+        "color": "#fef08a",
+    },
+}
+
+FLOOR_EXPANSION_COSTS: dict[int, dict[str, int]] = {
+    2: {"biomass": 120, "energy": 60},
+    3: {"biomass": 220, "energy": 120},
+    4: {"biomass": 360, "energy": 200},
+    5: {"biomass": 540, "energy": 320},
+}
+
+
+def compute_effective_env(base_env: dict[str, float], props: list[dict[str, Any]]) -> dict[str, float]:
+    """フロアの基本環境値に設置装置のボーナスを加算した実効環境を返す。"""
+    eff = {k: float(v) for k, v in base_env.items()}
+    for prop in props:
+        meta = PROP_CATALOG.get(prop.get("prop_id", ""))
+        if not meta:
+            continue
+        for ek, dv in meta["delta"].items():
+            eff[ek] = eff.get(ek, 0.0) + float(dv)
+    for k, (low, high) in ENV_RANGES.items():
+        eff[k] = round(max(low, min(high, eff.get(k, 0.0))), 1)
+    return eff
+
 
 def calculate_fitness(env: dict[str, float], opt_env: dict[str, float]) -> float:
-    """現在環境と最適環境の距離から 0.0〜1.0 の適合度を算出する。"""
     penalty = 0.0
     for key, weight in ENV_WEIGHTS.items():
         min_v, max_v = ENV_RANGES[key]
@@ -80,12 +142,7 @@ def classify_status(fitness: float) -> str:
 
 
 def status_label_ja(status: str) -> str:
-    return {
-        "thriving": "繁栄",
-        "stable": "安定",
-        "stressed": "ストレス",
-        "dormant": "休眠",
-    }.get(status, status)
+    return {"thriving": "繁栄", "stable": "安定", "stressed": "ストレス", "dormant": "休眠"}.get(status, status)
 
 
 def load_image_as_data_uri(path: Path) -> str | None:

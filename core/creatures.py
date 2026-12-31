@@ -5,9 +5,9 @@ import random
 from pathlib import Path
 from typing import Any
 
-from core.biome import BIOME_THEMES, calculate_fitness, classify_status, load_image_as_data_uri
+from core.biome import BIOME_THEMES, calculate_fitness, classify_status, compute_effective_env, load_image_as_data_uri
 
-APEX_COMFORT_THRESHOLD = 5  # 快適状態（適合度72%以上）を5日維持すると生態系上位種へ進化可能
+APEX_COMFORT_THRESHOLD = 5
 
 
 def load_species_bundle(path: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, str]]:
@@ -41,6 +41,7 @@ def spawn_creature(
     species: dict[str, Any],
     env: dict[str, float],
     uid_num: int,
+    floor_id: int = 1,
     seed_offset: int | None = None,
 ) -> dict[str, Any]:
     rng = random.Random(uid_num * 97 + (seed_offset or 0))
@@ -50,6 +51,7 @@ def spawn_creature(
         "uid": f"cr_{uid_num:04d}",
         "species_id": species["species_id"],
         "name_ja": species["name_ja"],
+        "floor_id": int(floor_id),
         "generation": 1,
         "parents": [],
         "genes": genes,
@@ -71,29 +73,38 @@ def create_initial_creatures(
     species_list: list[dict[str, Any]],
     env: dict[str, float],
     per_species: int = 2,
+    floor_id: int = 1,
 ) -> tuple[list[dict[str, Any]], int]:
     starters = [sp for sp in species_list if sp.get("starter", True)]
     creatures: list[dict[str, Any]] = []
     uid_seq = 1
     for sp in starters:
         for _ in range(per_species):
-            creatures.append(spawn_creature(sp, env, uid_seq))
+            creatures.append(spawn_creature(sp, env, uid_seq, floor_id=floor_id))
             uid_seq += 1
     return creatures, uid_seq
 
 
-def update_creature_states(
+def update_all_creatures_by_floors(
     creatures: list[dict[str, Any]],
     species_map: dict[str, dict[str, Any]],
-    env: dict[str, float],
+    floors: dict[int, dict[str, Any]],
     threshold: int = APEX_COMFORT_THRESHOLD,
 ) -> list[dict[str, Any]]:
+    eff_envs = {
+        fid: compute_effective_env(f["env"], f.get("props", []))
+        for fid, f in floors.items()
+    }
     updated: list[dict[str, Any]] = []
     for cr in creatures:
         item = dict(cr)
+        fid = int(item.get("floor_id", 1))
+        if fid not in eff_envs:
+            fid = min(eff_envs.keys())
+            item["floor_id"] = fid
         genes = item.get("genes")
         opt_env = genes_to_opt_env(genes) if genes else species_map[item["species_id"]]["opt_env"]
-        fitness = calculate_fitness(env, opt_env)
+        fitness = calculate_fitness(eff_envs[fid], opt_env)
         item["fitness"] = fitness
         item["status"] = classify_status(fitness)
         comfort_days = int(item.get("comfort_days", 0))
@@ -107,31 +118,42 @@ def update_creature_states(
 def advance_ecosystem_days(
     creatures: list[dict[str, Any]],
     species_map: dict[str, dict[str, Any]],
-    env: dict[str, float],
+    floors: dict[int, dict[str, Any]],
     days: int = 1,
     threshold: int = APEX_COMFORT_THRESHOLD,
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """指定日数だけ時間を進め、快適状態（繁栄）の継続に応じて快適日数を増減させる。"""
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, int]]:
+    """指定日数だけ時間を進め、快適日数の更新と資源産出を計算する。"""
     newly_ready: list[dict[str, Any]] = []
-    current = update_creature_states(creatures, species_map, env, threshold)
+    current = update_all_creatures_by_floors(creatures, species_map, floors, threshold)
+    yield_totals = {"biomass": 0, "dna_fragment": 0, "energy": 0}
+
     for _ in range(max(1, int(days))):
         next_list: list[dict[str, Any]] = []
         for cr in current:
             item = dict(cr)
             was_ready = bool(item.get("can_evolve", False))
-            tier = int(species_map[item["species_id"]].get("tier", 1))
+            sp = species_map[item["species_id"]]
+            tier = int(sp.get("tier", 1))
+
             if item["status"] == "thriving":
                 item["comfort_days"] = min(99, int(item.get("comfort_days", 0)) + 1)
+                yield_totals["biomass"] += 4 + tier * 3
+                yield_totals["energy"] += 2 + tier * 2
+                if tier >= 2:
+                    yield_totals["dna_fragment"] += 1 if tier == 2 else 3
             elif item["status"] == "stable":
-                item["comfort_days"] = int(item.get("comfort_days", 0))
+                yield_totals["biomass"] += 2 + tier
+                yield_totals["energy"] += 1 + tier
             else:
                 item["comfort_days"] = max(0, int(item.get("comfort_days", 0)) - 1)
+
             item["can_evolve"] = (tier < 3) and (item["comfort_days"] >= threshold)
             if not was_ready and item["can_evolve"]:
                 newly_ready.append(item)
             next_list.append(item)
         current = next_list
-    return current, newly_ready
+
+    return current, newly_ready, yield_totals
 
 
 def build_asset_payload(
@@ -150,7 +172,4 @@ def build_asset_payload(
     if theme:
         bg_uri = load_image_as_data_uri(base_dir / theme["image_file"])
 
-    return {
-        "background": bg_uri,
-        "creatures": creature_assets,
-    }
+    return {"background": bg_uri, "creatures": creature_assets}
