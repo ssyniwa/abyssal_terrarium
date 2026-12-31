@@ -196,13 +196,18 @@ const apexThreshold = STATE.apex_threshold || 5;
 const speciesMap = {};
 STATE.species.forEach(s => { speciesMap[s.species_id] = s; });
 
-const loadedImages = { background: null, creatures: {} };
+const loadedImages = { background: null, creatures: {}, props: {} };
 if (STATE.assets && STATE.assets.background) {
   const bg = new Image(); bg.onload = () => { loadedImages.background = bg; }; bg.src = STATE.assets.background;
 }
 if (STATE.assets && STATE.assets.creatures) {
   Object.entries(STATE.assets.creatures).forEach(([spId, uri]) => {
     const img = new Image(); img.onload = () => { loadedImages.creatures[spId] = img; }; img.src = uri;
+  });
+}
+if (STATE.assets && STATE.assets.props) {
+  Object.entries(STATE.assets.props).forEach(([pid, uri]) => {
+    const img = new Image(); img.onload = () => { loadedImages.props[pid] = img; }; img.src = uri;
   });
 }
 
@@ -420,20 +425,23 @@ function drawProps(t) {
     ctx.fillStyle = glow;
     ctx.beginPath(); ctx.arc(px, py - 14, 56, 0, Math.PI * 2); ctx.fill();
 
-    // Pillar base
-    ctx.fillStyle = "rgba(14, 24, 32, 0.9)";
-    ctx.strokeStyle = col;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.roundRect(px - 14, py - 24, 28, 30, 6); ctx.fill(); ctx.stroke();
+    const propImg = loadedImages.props[p.prop_id];
+    if (propImg) {
+      const sz = 66;
+      ctx.drawImage(propImg, px - sz / 2, py - sz + 14, sz, sz);
+    } else {
+      ctx.fillStyle = "rgba(14, 24, 32, 0.9)";
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.roundRect(px - 14, py - 24, 28, 30, 6); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.moveTo(px, py - 42); ctx.lineTo(px + 9, py - 26); ctx.lineTo(px - 9, py - 26); ctx.closePath(); ctx.fill();
+    }
 
-    // Glowing crystal top
-    ctx.fillStyle = col;
-    ctx.beginPath(); ctx.moveTo(px, py - 42); ctx.lineTo(px + 9, py - 26); ctx.lineTo(px - 9, py - 26); ctx.closePath(); ctx.fill();
-
-    ctx.fillStyle = "rgba(230,244,248,0.85)";
+    ctx.fillStyle = "rgba(230,244,248,0.88)";
     ctx.font = "10px sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(p.name_ja || p.prop_id, px, py + 18);
+    ctx.fillText(p.name_ja || p.prop_id, px, py + 24);
   });
 }
 
