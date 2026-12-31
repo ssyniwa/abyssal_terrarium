@@ -9,6 +9,7 @@ import streamlit.components.v1 as components
 
 from core.biome import (
     BIOME_THEMES,
+    DEFAULT_FLOOR_THEMES,
     ENV_PRESETS,
     FLOOR_EXPANSION_COSTS,
     MAX_FLOORS,
@@ -321,7 +322,7 @@ with tab_ops:
             if st.button(f"第{next_fid}階層を開削する", disabled=not can_buy, type="primary", use_container_width=True):
                 res["biomass"] -= cost["biomass"]
                 res["energy"] -= cost["energy"]
-                theme_id = "thermal_vent" if next_fid % 2 == 0 else "damp_cavern"
+                theme_id = DEFAULT_FLOOR_THEMES.get(next_fid, "damp_cavern")
                 st.session_state.floors[next_fid] = {
                     "name": f"第{next_fid}階層",
                     "theme_id": theme_id,
@@ -374,7 +375,8 @@ with tab_ops:
             with p_cols[idx % 2]:
                 with st.container(border=True):
                     st.markdown(f"**{meta['name_ja']}**  \n{meta['desc']}")
-                    st.caption(f"費用: バイオマス `{meta['cost_biomass']}` / エネルギー `{meta['cost_energy']}`")
+                    prop_state = "画像適用中" if pid in assets_payload.get("props", {}) else "仮描画"
+                    st.caption(f"費用: バイオマス `{meta['cost_biomass']}` / エネルギー `{meta['cost_energy']}`（{prop_state}）")
                     affordable = res["biomass"] >= meta["cost_biomass"] and res["energy"] >= meta["cost_energy"]
                     if st.button("設置", key=f"buy_{pid}", disabled=(not affordable or len(cur_floor["props"]) >= 6), use_container_width=True):
                         res["biomass"] -= meta["cost_biomass"]
