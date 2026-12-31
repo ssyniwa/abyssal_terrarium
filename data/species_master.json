@@ -8,11 +8,21 @@
       "starter": true,
       "description": "温かく湿った暗がりに群生する小型種。栄養胞子を見つけると素早く集まる。",
       "image_file": "assets/creatures/sp_spore_mite.webp",
-      "opt_env": { "temp": 24.0, "humidity": 72.0, "light": 25.0, "nutrient": 65.0, "miasma": 15.0 },
+      "opt_env": {
+        "temp": 24.0,
+        "humidity": 72.0,
+        "light": 25.0,
+        "nutrient": 65.0,
+        "miasma": 15.0
+      },
       "base_size": 26,
       "base_speed": 1.35,
       "biolum": 0.75,
-      "palette": { "primary": "#f5b841", "secondary": "#ffdf85", "glow": "rgba(245, 184, 65, 0.55)" },
+      "palette": {
+        "primary": "#f5b841",
+        "secondary": "#ffdf85",
+        "glow": "rgba(245, 184, 65, 0.55)"
+      },
       "shape": "mite",
       "behavior": "wander"
     },
@@ -24,11 +34,21 @@
       "starter": true,
       "description": "高湿度・低照度の洞窟を漂う発光生物。触手の光で周囲の胞子を誘導する。",
       "image_file": "assets/creatures/sp_myco_jelly.webp",
-      "opt_env": { "temp": 16.0, "humidity": 85.0, "light": 12.0, "nutrient": 50.0, "miasma": 20.0 },
+      "opt_env": {
+        "temp": 16.0,
+        "humidity": 85.0,
+        "light": 12.0,
+        "nutrient": 50.0,
+        "miasma": 20.0
+      },
       "base_size": 38,
       "base_speed": 0.65,
       "biolum": 0.95,
-      "palette": { "primary": "#38e8d6", "secondary": "#a8fff5", "glow": "rgba(56, 232, 214, 0.60)" },
+      "palette": {
+        "primary": "#38e8d6",
+        "secondary": "#a8fff5",
+        "glow": "rgba(56, 232, 214, 0.60)"
+      },
       "shape": "jelly",
       "behavior": "drift"
     },
@@ -40,11 +60,21 @@
       "starter": true,
       "description": "熱水孔の近くを好む硬殻種。高温と乾燥に極めて強い。",
       "image_file": "assets/creatures/sp_cinder_crab.webp",
-      "opt_env": { "temp": 46.0, "humidity": 28.0, "light": 40.0, "nutrient": 45.0, "miasma": 30.0 },
+      "opt_env": {
+        "temp": 46.0,
+        "humidity": 28.0,
+        "light": 40.0,
+        "nutrient": 45.0,
+        "miasma": 30.0
+      },
       "base_size": 36,
       "base_speed": 0.95,
-      "biolum": 0.60,
-      "palette": { "primary": "#ff6b35", "secondary": "#ffb066", "glow": "rgba(255, 107, 53, 0.55)" },
+      "biolum": 0.6,
+      "palette": {
+        "primary": "#ff6b35",
+        "secondary": "#ffb066",
+        "glow": "rgba(255, 107, 53, 0.55)"
+      },
       "shape": "crab",
       "behavior": "crawl"
     },
@@ -56,11 +86,21 @@
       "starter": true,
       "description": "氷点下に近い乾燥した空洞を舞う希少種。高温や瘴気に弱い。",
       "image_file": "assets/creatures/sp_frost_moth.webp",
-      "opt_env": { "temp": -4.0, "humidity": 32.0, "light": 35.0, "nutrient": 35.0, "miasma": 5.0 },
+      "opt_env": {
+        "temp": -4.0,
+        "humidity": 32.0,
+        "light": 35.0,
+        "nutrient": 35.0,
+        "miasma": 5.0
+      },
       "base_size": 32,
       "base_speed": 1.25,
-      "biolum": 0.80,
-      "palette": { "primary": "#7cc6fe", "secondary": "#d8f0ff", "glow": "rgba(124, 198, 254, 0.60)" },
+      "biolum": 0.8,
+      "palette": {
+        "primary": "#7cc6fe",
+        "secondary": "#d8f0ff",
+        "glow": "rgba(124, 198, 254, 0.60)"
+      },
       "shape": "moth",
       "behavior": "hover"
     },
@@ -72,11 +112,21 @@
       "starter": true,
       "description": "濃い瘴気と腐植栄養を分解して生きる底生生物。動きは緩慢だが頑健。",
       "image_file": "assets/creatures/sp_miasma_slug.webp",
-      "opt_env": { "temp": 22.0, "humidity": 78.0, "light": 10.0, "nutrient": 82.0, "miasma": 78.0 },
+      "opt_env": {
+        "temp": 22.0,
+        "humidity": 78.0,
+        "light": 10.0,
+        "nutrient": 82.0,
+        "miasma": 78.0
+      },
       "base_size": 40,
       "base_speed": 0.45,
-      "biolum": 0.70,
-      "palette": { "primary": "#a855f7", "secondary": "#86efac", "glow": "rgba(168, 85, 247, 0.55)" },
+      "biolum": 0.7,
+      "palette": {
+        "primary": "#a855f7",
+        "secondary": "#86efac",
+        "glow": "rgba(168, 85, 247, 0.55)"
+      },
       "shape": "slug",
       "behavior": "crawl"
     },
@@ -88,11 +138,21 @@
       "starter": true,
       "description": "わずかな天窓の光と豊富な栄養を求めて浮遊する植物型生命体。",
       "image_file": "assets/creatures/sp_lumen_fern.webp",
-      "opt_env": { "temp": 20.0, "humidity": 65.0, "light": 78.0, "nutrient": 80.0, "miasma": 10.0 },
+      "opt_env": {
+        "temp": 20.0,
+        "humidity": 65.0,
+        "light": 78.0,
+        "nutrient": 80.0,
+        "miasma": 10.0
+      },
       "base_size": 34,
       "base_speed": 0.55,
       "biolum": 0.85,
-      "palette": { "primary": "#4ade80", "secondary": "#d9f99d", "glow": "rgba(74, 222, 128, 0.55)" },
+      "palette": {
+        "primary": "#4ade80",
+        "secondary": "#d9f99d",
+        "glow": "rgba(74, 222, 128, 0.55)"
+      },
       "shape": "fern",
       "behavior": "drift"
     },
@@ -104,11 +164,21 @@
       "starter": false,
       "description": "氷晶の膜をまとった発光クラゲ。低温高湿の空洞でオーロラ色の尾を引く。",
       "image_file": "assets/creatures/sp_aurora_jelly.webp",
-      "opt_env": { "temp": 4.0, "humidity": 76.0, "light": 28.0, "nutrient": 48.0, "miasma": 10.0 },
+      "opt_env": {
+        "temp": 4.0,
+        "humidity": 76.0,
+        "light": 28.0,
+        "nutrient": 48.0,
+        "miasma": 10.0
+      },
       "base_size": 42,
-      "base_speed": 0.90,
+      "base_speed": 0.9,
       "biolum": 1.0,
-      "palette": { "primary": "#67e8f9", "secondary": "#e0f2fe", "glow": "rgba(103, 232, 249, 0.68)" },
+      "palette": {
+        "primary": "#67e8f9",
+        "secondary": "#e0f2fe",
+        "glow": "rgba(103, 232, 249, 0.68)"
+      },
       "shape": "jelly",
       "behavior": "drift"
     },
@@ -120,11 +190,21 @@
       "starter": false,
       "description": "灼熱の胞子を蓄えた変異種。熱水孔の周囲で爆発的に繁殖する。",
       "image_file": "assets/creatures/sp_ember_mite.webp",
-      "opt_env": { "temp": 44.0, "humidity": 42.0, "light": 35.0, "nutrient": 62.0, "miasma": 24.0 },
+      "opt_env": {
+        "temp": 44.0,
+        "humidity": 42.0,
+        "light": 35.0,
+        "nutrient": 62.0,
+        "miasma": 24.0
+      },
       "base_size": 31,
       "base_speed": 1.48,
       "biolum": 0.92,
-      "palette": { "primary": "#fb923c", "secondary": "#fef08a", "glow": "rgba(251, 146, 60, 0.65)" },
+      "palette": {
+        "primary": "#fb923c",
+        "secondary": "#fef08a",
+        "glow": "rgba(251, 146, 60, 0.65)"
+      },
       "shape": "mite",
       "behavior": "wander"
     },
@@ -136,11 +216,21 @@
       "starter": false,
       "description": "瘴気を吸って妖しい紫光に変える大型菌類クラゲ。湿潤な瘴気層で繁栄する。",
       "image_file": "assets/creatures/sp_blight_lantern.webp",
-      "opt_env": { "temp": 19.0, "humidity": 84.0, "light": 10.0, "nutrient": 74.0, "miasma": 68.0 },
+      "opt_env": {
+        "temp": 19.0,
+        "humidity": 84.0,
+        "light": 10.0,
+        "nutrient": 74.0,
+        "miasma": 68.0
+      },
       "base_size": 45,
       "base_speed": 0.58,
       "biolum": 0.98,
-      "palette": { "primary": "#c084fc", "secondary": "#5eead4", "glow": "rgba(192, 132, 252, 0.68)" },
+      "palette": {
+        "primary": "#c084fc",
+        "secondary": "#5eead4",
+        "glow": "rgba(192, 132, 252, 0.68)"
+      },
       "shape": "jelly",
       "behavior": "drift"
     },
@@ -152,11 +242,21 @@
       "starter": false,
       "description": "天窓の光を翅に集めて滑空する光合成鱗翅目。澄んだ空気と強光を好む。",
       "image_file": "assets/creatures/sp_solar_moth.webp",
-      "opt_env": { "temp": 14.0, "humidity": 48.0, "light": 74.0, "nutrient": 66.0, "miasma": 6.0 },
+      "opt_env": {
+        "temp": 14.0,
+        "humidity": 48.0,
+        "light": 74.0,
+        "nutrient": 66.0,
+        "miasma": 6.0
+      },
       "base_size": 38,
       "base_speed": 1.32,
       "biolum": 0.95,
-      "palette": { "primary": "#a3e635", "secondary": "#fef9c3", "glow": "rgba(163, 230, 53, 0.65)" },
+      "palette": {
+        "primary": "#a3e635",
+        "secondary": "#fef9c3",
+        "glow": "rgba(163, 230, 53, 0.65)"
+      },
       "shape": "moth",
       "behavior": "hover"
     },
@@ -168,11 +268,21 @@
       "starter": false,
       "description": "溶岩の熱と瘴気の毒を両方取り込む強靭な底生種。殻のような背筋を持つ。",
       "image_file": "assets/creatures/sp_slag_slug.webp",
-      "opt_env": { "temp": 42.0, "humidity": 52.0, "light": 18.0, "nutrient": 72.0, "miasma": 64.0 },
+      "opt_env": {
+        "temp": 42.0,
+        "humidity": 52.0,
+        "light": 18.0,
+        "nutrient": 72.0,
+        "miasma": 64.0
+      },
       "base_size": 46,
       "base_speed": 0.62,
       "biolum": 0.82,
-      "palette": { "primary": "#f43f5e", "secondary": "#c084fc", "glow": "rgba(244, 63, 94, 0.60)" },
+      "palette": {
+        "primary": "#f43f5e",
+        "secondary": "#c084fc",
+        "glow": "rgba(244, 63, 94, 0.60)"
+      },
       "shape": "slug",
       "behavior": "crawl"
     },
@@ -184,11 +294,21 @@
       "starter": false,
       "description": "胞子と光が融合した結晶状の植物精。豊かな栄養と光のもとで虹色に脈動する。",
       "image_file": "assets/creatures/sp_prism_sprite.webp",
-      "opt_env": { "temp": 22.0, "humidity": 70.0, "light": 72.0, "nutrient": 82.0, "miasma": 12.0 },
+      "opt_env": {
+        "temp": 22.0,
+        "humidity": 70.0,
+        "light": 72.0,
+        "nutrient": 82.0,
+        "miasma": 12.0
+      },
       "base_size": 39,
       "base_speed": 0.88,
       "biolum": 1.0,
-      "palette": { "primary": "#2dd4bf", "secondary": "#fde047", "glow": "rgba(45, 212, 191, 0.65)" },
+      "palette": {
+        "primary": "#2dd4bf",
+        "secondary": "#fde047",
+        "glow": "rgba(45, 212, 191, 0.65)"
+      },
       "shape": "fern",
       "behavior": "drift"
     },
@@ -200,11 +320,21 @@
       "starter": false,
       "description": "金色の星屑胞子を傘の内側に抱えて漂う発光クラゲ。温暖で栄養豊富な霧を好む。",
       "image_file": "assets/creatures/sp_nebula_spore.webp",
-      "opt_env": { "temp": 21.0, "humidity": 82.0, "light": 18.0, "nutrient": 74.0, "miasma": 18.0 },
+      "opt_env": {
+        "temp": 21.0,
+        "humidity": 82.0,
+        "light": 18.0,
+        "nutrient": 74.0,
+        "miasma": 18.0
+      },
       "base_size": 41,
       "base_speed": 0.84,
       "biolum": 0.98,
-      "palette": { "primary": "#38bdf8", "secondary": "#fcd34d", "glow": "rgba(56, 189, 248, 0.65)" },
+      "palette": {
+        "primary": "#38bdf8",
+        "secondary": "#fcd34d",
+        "glow": "rgba(56, 189, 248, 0.65)"
+      },
       "shape": "jelly",
       "behavior": "drift"
     },
@@ -216,11 +346,21 @@
       "starter": false,
       "description": "霜の結晶を殻にまとった高速種。凍える乾燥空間でも星屑のように跳ね回る。",
       "image_file": "assets/creatures/sp_rime_mite.webp",
-      "opt_env": { "temp": 2.0, "humidity": 34.0, "light": 32.0, "nutrient": 48.0, "miasma": 8.0 },
+      "opt_env": {
+        "temp": 2.0,
+        "humidity": 34.0,
+        "light": 32.0,
+        "nutrient": 48.0,
+        "miasma": 8.0
+      },
       "base_size": 29,
       "base_speed": 1.52,
       "biolum": 0.88,
-      "palette": { "primary": "#93c5fd", "secondary": "#fef08a", "glow": "rgba(147, 197, 253, 0.62)" },
+      "palette": {
+        "primary": "#93c5fd",
+        "secondary": "#fef08a",
+        "glow": "rgba(147, 197, 253, 0.62)"
+      },
       "shape": "mite",
       "behavior": "wander"
     },
@@ -232,11 +372,21 @@
       "starter": false,
       "description": "瘴気を吸って肥大化した腐植胞子を背負う変異種。瘴気溜まりの掃除屋。",
       "image_file": "assets/creatures/sp_rot_tick.webp",
-      "opt_env": { "temp": 23.0, "humidity": 76.0, "light": 14.0, "nutrient": 82.0, "miasma": 66.0 },
+      "opt_env": {
+        "temp": 23.0,
+        "humidity": 76.0,
+        "light": 14.0,
+        "nutrient": 82.0,
+        "miasma": 66.0
+      },
       "base_size": 33,
       "base_speed": 1.15,
       "biolum": 0.84,
-      "palette": { "primary": "#c084fc", "secondary": "#facc15", "glow": "rgba(192, 132, 252, 0.60)" },
+      "palette": {
+        "primary": "#c084fc",
+        "secondary": "#facc15",
+        "glow": "rgba(192, 132, 252, 0.60)"
+      },
       "shape": "mite",
       "behavior": "wander"
     },
@@ -248,11 +398,21 @@
       "starter": false,
       "description": "耐熱性の黒曜膜に赤熱した菌糸を宿すクラゲ。熱水孔の蒸気柱を優雅に昇降する。",
       "image_file": "assets/creatures/sp_magma_jelly.webp",
-      "opt_env": { "temp": 42.0, "humidity": 62.0, "light": 26.0, "nutrient": 52.0, "miasma": 24.0 },
+      "opt_env": {
+        "temp": 42.0,
+        "humidity": 62.0,
+        "light": 26.0,
+        "nutrient": 52.0,
+        "miasma": 24.0
+      },
       "base_size": 44,
       "base_speed": 0.72,
       "biolum": 0.96,
-      "palette": { "primary": "#fb7185", "secondary": "#fdba74", "glow": "rgba(251, 113, 133, 0.66)" },
+      "palette": {
+        "primary": "#fb7185",
+        "secondary": "#fdba74",
+        "glow": "rgba(251, 113, 133, 0.66)"
+      },
       "shape": "jelly",
       "behavior": "drift"
     },
@@ -264,11 +424,21 @@
       "starter": false,
       "description": "シダ状の葉脈を持つ光合成クラゲ。霧と天窓の光が交差する温室で咲くように漂う。",
       "image_file": "assets/creatures/sp_dew_lotus.webp",
-      "opt_env": { "temp": 19.0, "humidity": 78.0, "light": 68.0, "nutrient": 68.0, "miasma": 10.0 },
+      "opt_env": {
+        "temp": 19.0,
+        "humidity": 78.0,
+        "light": 68.0,
+        "nutrient": 68.0,
+        "miasma": 10.0
+      },
       "base_size": 43,
       "base_speed": 0.68,
       "biolum": 0.95,
-      "palette": { "primary": "#34d399", "secondary": "#a5f3fc", "glow": "rgba(52, 211, 153, 0.65)" },
+      "palette": {
+        "primary": "#34d399",
+        "secondary": "#a5f3fc",
+        "glow": "rgba(52, 211, 153, 0.65)"
+      },
       "shape": "jelly",
       "behavior": "drift"
     },
@@ -280,11 +450,21 @@
       "starter": false,
       "description": "熱と氷の境目で生まれた蒸気殻種。甲羅の隙間から白い冷蒸気を噴いて浮く。",
       "image_file": "assets/creatures/sp_steam_scarab.webp",
-      "opt_env": { "temp": 18.0, "humidity": 68.0, "light": 38.0, "nutrient": 46.0, "miasma": 16.0 },
+      "opt_env": {
+        "temp": 18.0,
+        "humidity": 68.0,
+        "light": 38.0,
+        "nutrient": 46.0,
+        "miasma": 16.0
+      },
       "base_size": 40,
       "base_speed": 1.18,
       "biolum": 0.85,
-      "palette": { "primary": "#60a5fa", "secondary": "#fb923c", "glow": "rgba(96, 165, 250, 0.62)" },
+      "palette": {
+        "primary": "#60a5fa",
+        "secondary": "#fb923c",
+        "glow": "rgba(96, 165, 250, 0.62)"
+      },
       "shape": "crab",
       "behavior": "crawl"
     },
@@ -296,11 +476,21 @@
       "starter": false,
       "description": "樹液のように透き通った琥珀甲殻を持つ種。高温と強光のもとで背中が黄金に輝く。",
       "image_file": "assets/creatures/sp_amber_beetle.webp",
-      "opt_env": { "temp": 36.0, "humidity": 46.0, "light": 68.0, "nutrient": 68.0, "miasma": 14.0 },
+      "opt_env": {
+        "temp": 36.0,
+        "humidity": 46.0,
+        "light": 68.0,
+        "nutrient": 68.0,
+        "miasma": 14.0
+      },
       "base_size": 39,
       "base_speed": 0.92,
-      "biolum": 0.90,
-      "palette": { "primary": "#f59e0b", "secondary": "#a3e635", "glow": "rgba(245, 158, 11, 0.62)" },
+      "biolum": 0.9,
+      "palette": {
+        "primary": "#f59e0b",
+        "secondary": "#a3e635",
+        "glow": "rgba(245, 158, 11, 0.62)"
+      },
       "shape": "crab",
       "behavior": "crawl"
     },
@@ -312,11 +502,21 @@
       "starter": false,
       "description": "凍てつく瘴気の中を音もなく舞う白紫の幻影蛾。鱗粉が霧を毒色に染める。",
       "image_file": "assets/creatures/sp_pale_wraith.webp",
-      "opt_env": { "temp": 6.0, "humidity": 60.0, "light": 16.0, "nutrient": 58.0, "miasma": 62.0 },
+      "opt_env": {
+        "temp": 6.0,
+        "humidity": 60.0,
+        "light": 16.0,
+        "nutrient": 58.0,
+        "miasma": 62.0
+      },
       "base_size": 37,
-      "base_speed": 1.20,
+      "base_speed": 1.2,
       "biolum": 0.94,
-      "palette": { "primary": "#a78bfa", "secondary": "#e0f2fe", "glow": "rgba(167, 139, 250, 0.66)" },
+      "palette": {
+        "primary": "#a78bfa",
+        "secondary": "#e0f2fe",
+        "glow": "rgba(167, 139, 250, 0.66)"
+      },
       "shape": "moth",
       "behavior": "hover"
     },
@@ -328,11 +528,177 @@
       "starter": false,
       "description": "瘴気を養分として咲く猛毒の蘭型精霊。強い光を浴びて紫緑の花弁を震わせる。",
       "image_file": "assets/creatures/sp_venin_orchis.webp",
-      "opt_env": { "temp": 22.0, "humidity": 72.0, "light": 66.0, "nutrient": 80.0, "miasma": 64.0 },
+      "opt_env": {
+        "temp": 22.0,
+        "humidity": 72.0,
+        "light": 66.0,
+        "nutrient": 80.0,
+        "miasma": 64.0
+      },
       "base_size": 41,
       "base_speed": 0.68,
       "biolum": 0.96,
-      "palette": { "primary": "#e879f9", "secondary": "#4ade80", "glow": "rgba(232, 121, 249, 0.64)" },
+      "palette": {
+        "primary": "#e879f9",
+        "secondary": "#4ade80",
+        "glow": "rgba(232, 121, 249, 0.64)"
+      },
+      "shape": "fern",
+      "behavior": "drift"
+    },
+    {
+      "species_id": "sp_apex_mite",
+      "name_ja": "セイドウ胞子帝",
+      "name_en": "Sovereign Spore Lord",
+      "tier": 3,
+      "starter": false,
+      "description": "快適な環境を長く維持した胞子ダニ系の生態系頂点種。金色の王冠殻と無数の星屑胞子を従える。",
+      "image_file": "assets/creatures/sp_apex_mite.webp",
+      "opt_env": {
+        "temp": 24.0,
+        "humidity": 68.0,
+        "light": 32.0,
+        "nutrient": 76.0,
+        "miasma": 18.0
+      },
+      "base_size": 44,
+      "base_speed": 1.65,
+      "biolum": 1.0,
+      "palette": {
+        "primary": "#fbbf24",
+        "secondary": "#fef08a",
+        "glow": "rgba(251, 191, 36, 0.78)"
+      },
+      "shape": "mite",
+      "behavior": "wander"
+    },
+    {
+      "species_id": "sp_apex_jelly",
+      "name_ja": "アビサル大クラゲ",
+      "name_en": "Abyssal Leviathan Jelly",
+      "tier": 3,
+      "starter": false,
+      "description": "長期の繁栄を経て巨大化したクラゲ系の生態系頂点種。深淵全体を照らす極光の外套膜をまとう。",
+      "image_file": "assets/creatures/sp_apex_jelly.webp",
+      "opt_env": {
+        "temp": 16.0,
+        "humidity": 82.0,
+        "light": 20.0,
+        "nutrient": 65.0,
+        "miasma": 22.0
+      },
+      "base_size": 52,
+      "base_speed": 0.96,
+      "biolum": 1.0,
+      "palette": {
+        "primary": "#22d3ee",
+        "secondary": "#fde047",
+        "glow": "rgba(34, 211, 238, 0.78)"
+      },
+      "shape": "jelly",
+      "behavior": "drift"
+    },
+    {
+      "species_id": "sp_apex_crab",
+      "name_ja": "コクヨウ殻王",
+      "name_en": "Obsidian Dread Carapace",
+      "tier": 3,
+      "starter": false,
+      "description": "熱と圧力を克服し続けた甲殻系の生態系頂点種。黒曜と黄金の紋様が脈打つ不落の守護者。",
+      "image_file": "assets/creatures/sp_apex_crab.webp",
+      "opt_env": {
+        "temp": 38.0,
+        "humidity": 42.0,
+        "light": 42.0,
+        "nutrient": 60.0,
+        "miasma": 28.0
+      },
+      "base_size": 50,
+      "base_speed": 1.25,
+      "biolum": 1.0,
+      "palette": {
+        "primary": "#f97316",
+        "secondary": "#fde68a",
+        "glow": "rgba(249, 115, 22, 0.78)"
+      },
+      "shape": "crab",
+      "behavior": "crawl"
+    },
+    {
+      "species_id": "sp_apex_moth",
+      "name_ja": "ヤコウ天蛾",
+      "name_en": "Celestial Night Moth",
+      "tier": 3,
+      "starter": false,
+      "description": "澄み切った環境で羽化を遂げた蛾系の生態系頂点種。天球図のような光翅で優雅に空洞を舞う。",
+      "image_file": "assets/creatures/sp_apex_moth.webp",
+      "opt_env": {
+        "temp": 10.0,
+        "humidity": 46.0,
+        "light": 58.0,
+        "nutrient": 56.0,
+        "miasma": 8.0
+      },
+      "base_size": 48,
+      "base_speed": 1.55,
+      "biolum": 1.0,
+      "palette": {
+        "primary": "#7dd3fc",
+        "secondary": "#fef08a",
+        "glow": "rgba(125, 211, 252, 0.78)"
+      },
+      "shape": "moth",
+      "behavior": "hover"
+    },
+    {
+      "species_id": "sp_apex_slug",
+      "name_ja": "シンエン蠕虫王",
+      "name_en": "Deepmire Wyrm",
+      "tier": 3,
+      "starter": false,
+      "description": "豊かな瘴気層で長寿を保った底生系の生態系頂点種。紫金の発光角で周囲の毒素を純化する。",
+      "image_file": "assets/creatures/sp_apex_slug.webp",
+      "opt_env": {
+        "temp": 24.0,
+        "humidity": 76.0,
+        "light": 14.0,
+        "nutrient": 84.0,
+        "miasma": 72.0
+      },
+      "base_size": 52,
+      "base_speed": 0.85,
+      "biolum": 1.0,
+      "palette": {
+        "primary": "#c084fc",
+        "secondary": "#fde047",
+        "glow": "rgba(192, 132, 252, 0.78)"
+      },
+      "shape": "slug",
+      "behavior": "crawl"
+    },
+    {
+      "species_id": "sp_apex_fern",
+      "name_ja": "ジュウシン世界樹精",
+      "name_en": "Worldroot Dryad",
+      "tier": 3,
+      "starter": false,
+      "description": "光と栄養が満ち続けた植物系の生態系頂点種。結晶の花冠が地下生態系全体に活力を与える。",
+      "image_file": "assets/creatures/sp_apex_fern.webp",
+      "opt_env": {
+        "temp": 21.0,
+        "humidity": 68.0,
+        "light": 74.0,
+        "nutrient": 84.0,
+        "miasma": 10.0
+      },
+      "base_size": 49,
+      "base_speed": 0.96,
+      "biolum": 1.0,
+      "palette": {
+        "primary": "#4ade80",
+        "secondary": "#fde047",
+        "glow": "rgba(74, 222, 128, 0.78)"
+      },
       "shape": "fern",
       "behavior": "drift"
     }
@@ -340,108 +706,206 @@
   "evolution_rules": [
     {
       "target_species_id": "sp_aurora_jelly",
-      "parents": ["sp_myco_jelly", "sp_frost_moth"],
-      "condition": { "temp_max": 12.0, "humidity_min": 55.0 },
+      "parents": [
+        "sp_myco_jelly",
+        "sp_frost_moth"
+      ],
+      "condition": {
+        "temp_max": 12.0,
+        "humidity_min": 55.0
+      },
       "hint": "ヤコウキノコクラゲ × ヒョウカ蛾（低温・高湿度）",
       "base_chance": 0.72
     },
     {
       "target_species_id": "sp_ember_mite",
-      "parents": ["sp_spore_mite", "sp_cinder_crab"],
-      "condition": { "temp_min": 32.0 },
+      "parents": [
+        "sp_spore_mite",
+        "sp_cinder_crab"
+      ],
+      "condition": {
+        "temp_min": 32.0
+      },
       "hint": "ホシクズ胞子ダニ × アカオキ甲殻虫（高温環境）",
       "base_chance": 0.75
     },
     {
       "target_species_id": "sp_blight_lantern",
-      "parents": ["sp_myco_jelly", "sp_miasma_slug"],
-      "condition": { "miasma_min": 45.0, "humidity_min": 60.0 },
+      "parents": [
+        "sp_myco_jelly",
+        "sp_miasma_slug"
+      ],
+      "condition": {
+        "miasma_min": 45.0,
+        "humidity_min": 60.0
+      },
       "hint": "ヤコウキノコクラゲ × ショウキナメクジ（高瘴気・高湿度）",
       "base_chance": 0.72
     },
     {
       "target_species_id": "sp_solar_moth",
-      "parents": ["sp_frost_moth", "sp_lumen_fern"],
-      "condition": { "light_min": 55.0 },
+      "parents": [
+        "sp_frost_moth",
+        "sp_lumen_fern"
+      ],
+      "condition": {
+        "light_min": 55.0
+      },
       "hint": "ヒョウカ蛾 × コウモクシダ精（高照度）",
       "base_chance": 0.72
     },
     {
       "target_species_id": "sp_slag_slug",
-      "parents": ["sp_cinder_crab", "sp_miasma_slug"],
-      "condition": { "temp_min": 30.0, "miasma_min": 45.0 },
+      "parents": [
+        "sp_cinder_crab",
+        "sp_miasma_slug"
+      ],
+      "condition": {
+        "temp_min": 30.0,
+        "miasma_min": 45.0
+      },
       "hint": "アカオキ甲殻虫 × ショウキナメクジ（高温・高瘴気）",
-      "base_chance": 0.70
+      "base_chance": 0.7
     },
     {
       "target_species_id": "sp_prism_sprite",
-      "parents": ["sp_spore_mite", "sp_lumen_fern"],
-      "condition": { "light_min": 55.0, "nutrient_min": 65.0 },
+      "parents": [
+        "sp_spore_mite",
+        "sp_lumen_fern"
+      ],
+      "condition": {
+        "light_min": 55.0,
+        "nutrient_min": 65.0
+      },
       "hint": "ホシクズ胞子ダニ × コウモクシダ精（高照度・高栄養）",
       "base_chance": 0.74
     },
     {
       "target_species_id": "sp_nebula_spore",
-      "parents": ["sp_spore_mite", "sp_myco_jelly"],
-      "condition": { "temp_min": 18.0, "humidity_min": 70.0, "nutrient_min": 60.0 },
+      "parents": [
+        "sp_spore_mite",
+        "sp_myco_jelly"
+      ],
+      "condition": {
+        "temp_min": 18.0,
+        "humidity_min": 70.0,
+        "nutrient_min": 60.0
+      },
       "hint": "ホシクズ胞子ダニ × ヤコウキノコクラゲ（温暖・高湿度・高栄養）",
       "base_chance": 0.74
     },
     {
       "target_species_id": "sp_rime_mite",
-      "parents": ["sp_spore_mite", "sp_frost_moth"],
-      "condition": { "temp_max": 6.0, "humidity_max": 45.0 },
+      "parents": [
+        "sp_spore_mite",
+        "sp_frost_moth"
+      ],
+      "condition": {
+        "temp_max": 6.0,
+        "humidity_max": 45.0
+      },
       "hint": "ホシクズ胞子ダニ × ヒョウカ蛾（低温・乾燥）",
       "base_chance": 0.72
     },
     {
       "target_species_id": "sp_rot_tick",
-      "parents": ["sp_spore_mite", "sp_miasma_slug"],
-      "condition": { "miasma_min": 50.0, "nutrient_min": 65.0 },
+      "parents": [
+        "sp_spore_mite",
+        "sp_miasma_slug"
+      ],
+      "condition": {
+        "miasma_min": 50.0,
+        "nutrient_min": 65.0
+      },
       "hint": "ホシクズ胞子ダニ × ショウキナメクジ（高瘴気・高栄養）",
       "base_chance": 0.72
     },
     {
       "target_species_id": "sp_magma_jelly",
-      "parents": ["sp_myco_jelly", "sp_cinder_crab"],
-      "condition": { "temp_min": 34.0, "humidity_min": 50.0 },
+      "parents": [
+        "sp_myco_jelly",
+        "sp_cinder_crab"
+      ],
+      "condition": {
+        "temp_min": 34.0,
+        "humidity_min": 50.0
+      },
       "hint": "ヤコウキノコクラゲ × アカオキ甲殻虫（高温・高湿度）",
       "base_chance": 0.72
     },
     {
       "target_species_id": "sp_dew_lotus",
-      "parents": ["sp_myco_jelly", "sp_lumen_fern"],
-      "condition": { "light_min": 50.0, "humidity_min": 65.0 },
+      "parents": [
+        "sp_myco_jelly",
+        "sp_lumen_fern"
+      ],
+      "condition": {
+        "light_min": 50.0,
+        "humidity_min": 65.0
+      },
       "hint": "ヤコウキノコクラゲ × コウモクシダ精（高照度・高湿度）",
       "base_chance": 0.74
     },
     {
       "target_species_id": "sp_steam_scarab",
-      "parents": ["sp_cinder_crab", "sp_frost_moth"],
-      "condition": { "temp_min": 12.0, "temp_max": 26.0, "humidity_min": 55.0 },
+      "parents": [
+        "sp_cinder_crab",
+        "sp_frost_moth"
+      ],
+      "condition": {
+        "temp_min": 12.0,
+        "temp_max": 26.0,
+        "humidity_min": 55.0
+      },
       "hint": "アカオキ甲殻虫 × ヒョウカ蛾（中温域・高湿度）",
       "base_chance": 0.72
     },
     {
       "target_species_id": "sp_amber_beetle",
-      "parents": ["sp_cinder_crab", "sp_lumen_fern"],
-      "condition": { "temp_min": 30.0, "light_min": 50.0 },
+      "parents": [
+        "sp_cinder_crab",
+        "sp_lumen_fern"
+      ],
+      "condition": {
+        "temp_min": 30.0,
+        "light_min": 50.0
+      },
       "hint": "アカオキ甲殻虫 × コウモクシダ精（高温・高照度）",
       "base_chance": 0.72
     },
     {
       "target_species_id": "sp_pale_wraith",
-      "parents": ["sp_frost_moth", "sp_miasma_slug"],
-      "condition": { "temp_max": 12.0, "miasma_min": 45.0 },
+      "parents": [
+        "sp_frost_moth",
+        "sp_miasma_slug"
+      ],
+      "condition": {
+        "temp_max": 12.0,
+        "miasma_min": 45.0
+      },
       "hint": "ヒョウカ蛾 × ショウキナメクジ（低温・高瘴気）",
-      "base_chance": 0.70
+      "base_chance": 0.7
     },
     {
       "target_species_id": "sp_venin_orchis",
-      "parents": ["sp_miasma_slug", "sp_lumen_fern"],
-      "condition": { "light_min": 50.0, "miasma_min": 45.0 },
+      "parents": [
+        "sp_miasma_slug",
+        "sp_lumen_fern"
+      ],
+      "condition": {
+        "light_min": 50.0,
+        "miasma_min": 45.0
+      },
       "hint": "ショウキナメクジ × コウモクシダ精（高照度・高瘴気）",
       "base_chance": 0.72
     }
-  ]
+  ],
+  "apex_evolution_map": {
+    "mite": "sp_apex_mite",
+    "jelly": "sp_apex_jelly",
+    "crab": "sp_apex_crab",
+    "moth": "sp_apex_moth",
+    "slug": "sp_apex_slug",
+    "fern": "sp_apex_fern"
+  }
 }
