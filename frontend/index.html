@@ -88,18 +88,20 @@
 
   <div class="hud-top">
     <div class="pill-group">
-      <div class="pill" id="biome-pill">バイオーム</div>
+      <div class="pill" id="biome-pill">フロア</div>
       <div class="pill" id="day-pill">Day 1</div>
       <div class="pill" id="count-pill">0体</div>
+      <div class="pill" id="prop-pill">装置 0基</div>
       <div class="pill" id="ready-pill" style="display:none;color:#fde047;border-color:rgba(250,204,21,0.45);">進化可能 0体</div>
     </div>
     <div class="pill-group">
+      <div class="pill"><button id="toggle-sound">音 ON</button></div>
       <div class="pill"><button id="toggle-pause">一時停止</button></div>
       <div class="pill" id="fps-pill">-- FPS</div>
     </div>
   </div>
 
-  <div class="hint">金色パルス輪＝快適環境を達成し上位進化可能 ／ 個体クリックで詳細観測</div>
+  <div class="hint">個体クリック：詳細観測 ／ 空白クリック：胞子ドロップ＋SE ／ 下部発光柱：設置中の環境装置</div>
 
   <div class="inspector" id="inspector">
     <div class="ins-header">
@@ -130,6 +132,47 @@
 <script>
 const STATE = /*__INITIAL_STATE__*/;
 
+// Lightweight Web Audio API Synthesizer (no external audio files needed)
+let soundEnabled = true;
+let audioCtx = null;
+function playTone(freq, duration = 0.16, type = "sine", gainVal = 0.06, slideTo = null) {
+  if (!soundEnabled) return;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+    gain.gain.setValueAtTime(gainVal, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.02);
+  } catch (e) {}
+}
+
+function playEventChime(kind) {
+  if (kind === "evo") {
+    playTone(392, 0.22, "triangle", 0.07);
+    setTimeout(() => playTone(523.25, 0.25, "triangle", 0.07), 90);
+    setTimeout(() => playTone(659.25, 0.38, "sine", 0.08), 180);
+  } else if (kind === "wave_win") {
+    playTone(261.6, 0.18, "sawtooth", 0.04, 392);
+    setTimeout(() => playTone(523.25, 0.32, "triangle", 0.06), 140);
+  } else if (kind === "wave_hit") {
+    playTone(180, 0.28, "sawtooth", 0.06, 95);
+  }
+}
+
+document.getElementById("toggle-sound").addEventListener("click", (e) => {
+  soundEnabled = !soundEnabled;
+  e.target.textContent = soundEnabled ? "音 ON" : "音 OFF";
+  if (soundEnabled) playTone(520, 0.1, "sine", 0.05);
+});
+
 const canvas = document.getElementById("terrarium");
 const ctx = canvas.getContext("2d");
 
@@ -148,35 +191,49 @@ resize();
 
 const env = STATE.env;
 const theme = STATE.theme;
+const props = STATE.props || [];
 const apexThreshold = STATE.apex_threshold || 5;
 const speciesMap = {};
 STATE.species.forEach(s => { speciesMap[s.species_id] = s; });
 
 const loadedImages = { background: null, creatures: {} };
 if (STATE.assets && STATE.assets.background) {
-  const bg = new Image();
-  bg.onload = () => { loadedImages.background = bg; };
-  bg.src = STATE.assets.background;
+  const bg = new Image(); bg.onload = () => { loadedImages.background = bg; }; bg.src = STATE.assets.background;
 }
 if (STATE.assets && STATE.assets.creatures) {
   Object.entries(STATE.assets.creatures).forEach(([spId, uri]) => {
-    const img = new Image();
-    img.onload = () => { loadedImages.creatures[spId] = img; };
-    img.src = uri;
+    const img = new Image(); img.onload = () => { loadedImages.creatures[spId] = img; }; img.src = uri;
   });
 }
 
 const creatures = STATE.creatures.map((c, idx) => {
   const angle = (idx * 2.39996) % (Math.PI * 2);
-  const sp = speciesMap[c.species_id];
   return {
-    ...c, sp,
+    ...c, sp: speciesMap[c.species_id],
     x: c.x_norm * width, y: c.y_norm * height,
     vx: Math.cos(angle) * c.speed * 22,
     vy: Math.sin(angle) * c.speed * 18,
     phase: idx * 1.17,
   };
 });
+
+// Optional intruder Wave visual pulse (when last_event is wave)
+const intruders = [];
+if (STATE.last_wave && STATE.last_wave.floor_match) {
+  for (let i = 0; i < 4; i++) {
+    intruders.push({
+      x: 40 + i * 24,
+      y: height * (0.28 + i * 0.14),
+      vx: 75 + i * 10,
+      color: STATE.last_wave.color || "#f43f5e",
+      life: 4.5,
+      victory: STATE.last_wave.victory,
+    });
+  }
+  playEventChime(STATE.last_wave.victory ? "wave_win" : "wave_hit");
+} else if (STATE.event_chime === "evo") {
+  playEventChime("evo");
+}
 
 const spores = Array.from({ length: 50 }, () => ({
   x: Math.random() * width, y: Math.random() * height,
@@ -192,9 +249,10 @@ let simTime = 0, lastTime = performance.now(), fpsAcc = 0, fpsFrames = 0, fpsDis
 const STATUS_JA = { thriving: "繁栄", stable: "安定", stressed: "ストレス", dormant: "休眠" };
 
 function updateHud() {
-  document.getElementById("biome-pill").textContent = `フロア1：${theme.label}`;
+  document.getElementById("biome-pill").textContent = `${STATE.floor_name || "第1階層"}：${theme.label}`;
   document.getElementById("day-pill").textContent = `Day ${STATE.day || 1}`;
-  document.getElementById("count-pill").textContent = `個体数 ${creatures.length}`;
+  document.getElementById("count-pill").textContent = `個体 ${creatures.length}体`;
+  document.getElementById("prop-pill").textContent = `装置 ${props.length}基`;
   const readyCount = creatures.filter(c => c.can_evolve).length;
   const readyEl = document.getElementById("ready-pill");
   if (readyCount > 0) {
@@ -227,20 +285,17 @@ const ENV_META = [
 function showInspector(cr) {
   document.getElementById("ins-name").textContent = `${cr.name_ja} (${cr.uid})`;
   document.getElementById("ins-en").textContent = `${cr.sp.name_en} / 第${cr.generation}世代`;
-
   const badges = [`<span class="badge badge-${cr.status}">${STATUS_JA[cr.status] || cr.status}</span>`];
   if (cr.sp.tier >= 3) badges.push(`<span class="badge badge-tier3">生態系頂点種</span>`);
   else if (cr.sp.tier >= 2) badges.push(`<span class="badge badge-tier2">上位進化種</span>`);
   if (cr.can_evolve) badges.push(`<span class="badge badge-ready">進化可能！</span>`);
   if (cr.is_mutant) badges.push(`<span class="badge badge-mutant">突然変異</span>`);
   document.getElementById("ins-badges").innerHTML = badges.join("");
-
   document.getElementById("ins-fit").textContent = `個体適合度 ${Math.round(cr.fitness * 100)}%`;
 
   const wrap = document.getElementById("ins-comfort-wrap");
-  if (cr.sp.tier >= 3) {
-    wrap.style.display = "none";
-  } else {
+  if (cr.sp.tier >= 3) wrap.style.display = "none";
+  else {
     wrap.style.display = "block";
     const cd = cr.comfort_days || 0;
     document.getElementById("ins-comfort-text").textContent = `${cd} / ${apexThreshold} 日`;
@@ -248,8 +303,7 @@ function showInspector(cr) {
   }
 
   document.getElementById("ins-parents").textContent = (cr.parents && cr.parents.length === 2)
-    ? `親個体: ${cr.parents[0]} × ${cr.parents[1]}`
-    : "親個体: 初期発生（野生種）";
+    ? `親個体: ${cr.parents[0]} × ${cr.parents[1]}` : "親個体: 初期発生（野生種）";
   document.getElementById("ins-desc").textContent = cr.sp.description;
 
   const bars = document.getElementById("ins-bars");
@@ -265,13 +319,12 @@ function showInspector(cr) {
       <span>${m.label}</span>
       <div class="bar-track">
         <div class="bar-fill" style="width:${Math.max(0, Math.min(100, curPct))}%;"></div>
-        <div class="bar-opt" style="left:${Math.max(0, Math.min(100, optPct))}%;" title="個体最適 ${opt}"></div>
+        <div class="bar-opt" style="left:${Math.max(0, Math.min(100, optPct))}%;"></div>
       </div>
       <span style="text-align:right;color:#cfe7f0;">${Math.round(opt)}</span>
     `;
     bars.appendChild(row);
   });
-
   document.getElementById("ins-asset").textContent = "白線・右数値＝この個体の遺伝的な最適値";
   document.getElementById("inspector").classList.add("open");
 }
@@ -279,8 +332,7 @@ function showInspector(cr) {
 function findCreatureAt(px, py) {
   for (let i = creatures.length - 1; i >= 0; i--) {
     const c = creatures[i];
-    const dx = px - c.x, dy = py - c.y;
-    if (dx * dx + dy * dy <= (c.size * 0.95) ** 2) return c;
+    if ((px - c.x) ** 2 + (py - c.y) ** 2 <= (c.size * 0.95) ** 2) return c;
   }
   return null;
 }
@@ -296,9 +348,15 @@ canvas.addEventListener("click", (e) => {
   const rect = canvas.getBoundingClientRect();
   const px = e.clientX - rect.left, py = e.clientY - rect.top;
   const hit = findCreatureAt(px, py);
-  if (hit) { selectedUid = hit.uid; showInspector(hit); return; }
+  if (hit) {
+    selectedUid = hit.uid;
+    showInspector(hit);
+    playTone(340 + hit.fitness * 260, 0.14, "sine", 0.05);
+    return;
+  }
   foods.push({ x: px, y: py, r: 6, life: 9.0, pulse: 0 });
   if (foods.length > 12) foods.shift();
+  playTone(620, 0.11, "triangle", 0.04, 880);
 });
 
 function drawBackground() {
@@ -314,7 +372,6 @@ function drawBackground() {
     grad.addColorStop(1, theme.colors[2]);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, width, height);
-
     const shaftAlpha = 0.02 + (env.light / 100) * 0.14;
     for (let i = 0; i < 3; i++) {
       const sx = width * (0.2 + i * 0.3) + Math.sin(simTime * 0.25 + i) * 18;
@@ -322,37 +379,22 @@ function drawBackground() {
       beam.addColorStop(0, `rgba(210, 248, 255, ${shaftAlpha})`);
       beam.addColorStop(1, "rgba(210, 248, 255, 0)");
       ctx.fillStyle = beam;
-      ctx.beginPath();
-      ctx.moveTo(sx - 24, 0); ctx.lineTo(sx + 28, 0);
-      ctx.lineTo(sx + 135, height); ctx.lineTo(sx + 10, height);
-      ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(sx - 24, 0); ctx.lineTo(sx + 28, 0);
+      ctx.lineTo(sx + 135, height); ctx.lineTo(sx + 10, height); ctx.closePath(); ctx.fill();
     }
-
     ctx.fillStyle = "rgba(4, 9, 14, 0.72)";
-    ctx.beginPath(); ctx.moveTo(0, 0);
-    rockTop.forEach(p => ctx.lineTo(p.x * width, p.h));
-    ctx.lineTo(width, 0); ctx.closePath(); ctx.fill();
-
+    ctx.beginPath(); ctx.moveTo(0, 0); rockTop.forEach(p => ctx.lineTo(p.x * width, p.h)); ctx.lineTo(width, 0); ctx.closePath(); ctx.fill();
     ctx.fillStyle = "rgba(4, 10, 15, 0.85)";
-    ctx.beginPath(); ctx.moveTo(0, height);
-    rockBottom.forEach(p => ctx.lineTo(p.x * width, height - p.h));
-    ctx.lineTo(width, height); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(0, height); rockBottom.forEach(p => ctx.lineTo(p.x * width, height - p.h)); ctx.lineTo(width, height); ctx.closePath(); ctx.fill();
   }
 
-  if (env.temp > 26) {
-    ctx.fillStyle = `rgba(255, 92, 38, ${Math.min(0.28, ((env.temp - 26) / 34) * 0.28)})`;
-    ctx.fillRect(0, 0, width, height);
-  } else if (env.temp < 12) {
-    ctx.fillStyle = `rgba(110, 185, 255, ${Math.min(0.30, ((12 - env.temp) / 32) * 0.30)})`;
-    ctx.fillRect(0, 0, width, height);
-  }
+  if (env.temp > 26) { ctx.fillStyle = `rgba(255, 92, 38, ${Math.min(0.28, ((env.temp - 26) / 34) * 0.28)})`; ctx.fillRect(0, 0, width, height); }
+  else if (env.temp < 12) { ctx.fillStyle = `rgba(110, 185, 255, ${Math.min(0.30, ((12 - env.temp) / 32) * 0.30)})`; ctx.fillRect(0, 0, width, height); }
 
   const darkAlpha = Math.max(0.08, 0.62 - (env.light / 100) * 0.48);
   const vig = ctx.createRadialGradient(width * 0.5, height * 0.48, width * 0.16, width * 0.5, height * 0.5, Math.max(width, height) * 0.72);
-  vig.addColorStop(0, "rgba(0,0,0,0)");
-  vig.addColorStop(1, `rgba(2, 6, 10, ${darkAlpha})`);
-  ctx.fillStyle = vig;
-  ctx.fillRect(0, 0, width, height);
+  vig.addColorStop(0, "rgba(0,0,0,0)"); vig.addColorStop(1, `rgba(2, 6, 10, ${darkAlpha})`);
+  ctx.fillStyle = vig; ctx.fillRect(0, 0, width, height);
 
   if (env.humidity > 35) {
     const mistA = ((env.humidity - 35) / 65) * 0.14;
@@ -360,36 +402,58 @@ function drawBackground() {
       const mx = ((simTime * (12 + i * 5) + i * 320) % (width + 380)) - 190;
       const my = height * (0.28 + i * 0.24);
       const mg = ctx.createRadialGradient(mx, my, 10, mx, my, 190);
-      mg.addColorStop(0, `rgba(170, 232, 240, ${mistA})`);
-      mg.addColorStop(1, "rgba(170, 232, 240, 0)");
-      ctx.fillStyle = mg;
-      ctx.fillRect(mx - 190, my - 120, 380, 240);
+      mg.addColorStop(0, `rgba(170, 232, 240, ${mistA})`); mg.addColorStop(1, "rgba(170, 232, 240, 0)");
+      ctx.fillStyle = mg; ctx.fillRect(mx - 190, my - 120, 380, 240);
     }
   }
+}
+
+function drawProps(t) {
+  if (!props.length) return;
+  props.forEach((p, idx) => {
+    const px = ((idx + 1) / (props.length + 1)) * width;
+    const py = height - 42;
+    const col = p.color || "#38e8d6";
+    const glow = ctx.createRadialGradient(px, py - 14, 4, px, py - 14, 52 + Math.sin(t * 2.5 + idx) * 6);
+    glow.addColorStop(0, col + "55");
+    glow.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(px, py - 14, 56, 0, Math.PI * 2); ctx.fill();
+
+    // Pillar base
+    ctx.fillStyle = "rgba(14, 24, 32, 0.9)";
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.roundRect(px - 14, py - 24, 28, 30, 6); ctx.fill(); ctx.stroke();
+
+    // Glowing crystal top
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.moveTo(px, py - 42); ctx.lineTo(px + 9, py - 26); ctx.lineTo(px - 9, py - 26); ctx.closePath(); ctx.fill();
+
+    ctx.fillStyle = "rgba(230,244,248,0.85)";
+    ctx.font = "10px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(p.name_ja || p.prop_id, px, py + 18);
+  });
 }
 
 function drawProceduralCreature(c, t) {
   const s = c.size * 0.58;
   const pal = c.sp.palette;
-  ctx.fillStyle = pal.primary;
-  ctx.strokeStyle = pal.secondary;
+  ctx.fillStyle = pal.primary; ctx.strokeStyle = pal.secondary;
   ctx.lineWidth = c.sp.tier >= 3 ? 2.6 : (c.sp.tier >= 2 ? 2.1 : 1.6);
 
   switch (c.sp.shape) {
     case "jelly": {
       const pulse = 1 + Math.sin(t * 3.0 + c.phase) * 0.1;
       for (let i = -2; i <= 2; i++) {
-        ctx.beginPath();
-        ctx.moveTo(i * s * 0.25, s * 0.1);
+        ctx.beginPath(); ctx.moveTo(i * s * 0.25, s * 0.1);
         const sway = Math.sin(t * 3.4 + c.phase + i) * s * 0.28;
         ctx.quadraticCurveTo(i * s * 0.28 + sway, s * 0.65, i * s * 0.22 - sway * 0.6, s * 1.15);
         ctx.stroke();
       }
-      ctx.beginPath();
-      ctx.arc(0, 0, s * 0.72 * pulse, Math.PI, 0, false);
-      ctx.quadraticCurveTo(0, s * 0.26, -s * 0.72 * pulse, 0);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-      break;
+      ctx.beginPath(); ctx.arc(0, 0, s * 0.72 * pulse, Math.PI, 0, false);
+      ctx.quadraticCurveTo(0, s * 0.26, -s * 0.72 * pulse, 0); ctx.closePath(); ctx.fill(); ctx.stroke(); break;
     }
     case "moth": {
       const flap = 0.45 + Math.abs(Math.sin(t * 7.0 + c.phase)) * 0.65;
@@ -397,58 +461,41 @@ function drawProceduralCreature(c, t) {
       ctx.beginPath();
       ctx.ellipse(-s * 0.55, 0, s * 0.72, s * 0.42, -0.35, 0, Math.PI * 2);
       ctx.ellipse(s * 0.55, 0, s * 0.72, s * 0.42, 0.35, 0, Math.PI * 2);
-      ctx.fill(); ctx.stroke();
-      ctx.restore();
-      ctx.fillStyle = pal.secondary;
-      ctx.beginPath(); ctx.ellipse(0, 0, s * 0.22, s * 0.52, 0, 0, Math.PI * 2); ctx.fill();
-      break;
+      ctx.fill(); ctx.stroke(); ctx.restore();
+      ctx.fillStyle = pal.secondary; ctx.beginPath(); ctx.ellipse(0, 0, s * 0.22, s * 0.52, 0, 0, Math.PI * 2); ctx.fill(); break;
     }
     case "crab": {
       for (let i = -1; i <= 1; i++) {
         const legMove = Math.sin(t * 8 + c.phase + i) * 3;
-        ctx.beginPath();
-        ctx.moveTo(i * s * 0.42, s * 0.2); ctx.lineTo(i * s * 0.68, s * 0.72 + legMove);
-        ctx.moveTo(i * s * 0.42, -s * 0.1); ctx.lineTo(i * s * 0.68, -s * 0.55 - legMove);
-        ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(i * s * 0.42, s * 0.2); ctx.lineTo(i * s * 0.68, s * 0.72 + legMove);
+        ctx.moveTo(i * s * 0.42, -s * 0.1); ctx.lineTo(i * s * 0.68, -s * 0.55 - legMove); ctx.stroke();
       }
       ctx.beginPath(); ctx.ellipse(0, 0, s * 0.78, s * 0.56, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(s * 0.92, -s * 0.22, s * 0.22, 0.4, Math.PI * 1.8);
-      ctx.arc(s * 0.92, s * 0.22, s * 0.22, -Math.PI * 0.8, Math.PI * 0.6);
-      ctx.stroke();
-      break;
+      ctx.beginPath(); ctx.arc(s * 0.92, -s * 0.22, s * 0.22, 0.4, Math.PI * 1.8);
+      ctx.arc(s * 0.92, s * 0.22, s * 0.22, -Math.PI * 0.8, Math.PI * 0.6); ctx.stroke(); break;
     }
     case "slug": {
       const wave = Math.sin(t * 2.2 + c.phase) * 0.12;
       ctx.beginPath(); ctx.ellipse(0, 0, s * (1.05 + wave), s * (0.44 - wave * 0.5), 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(s * 0.7, -s * 0.15); ctx.lineTo(s * 1.15, -s * 0.48);
-      ctx.moveTo(s * 0.7, s * 0.1); ctx.lineTo(s * 1.15, s * 0.35);
-      ctx.stroke();
-      break;
+      ctx.beginPath(); ctx.moveTo(s * 0.7, -s * 0.15); ctx.lineTo(s * 1.15, -s * 0.48);
+      ctx.moveTo(s * 0.7, s * 0.1); ctx.lineTo(s * 1.15, s * 0.35); ctx.stroke(); break;
     }
     case "fern": {
       for (let i = 0; i < 6; i++) {
         const ang = (i / 6) * Math.PI * 2 + Math.sin(t * 1.6 + c.phase) * 0.14;
-        ctx.save(); ctx.rotate(ang);
-        ctx.beginPath(); ctx.ellipse(s * 0.46, 0, s * 0.48, s * 0.18, 0, 0, Math.PI * 2);
+        ctx.save(); ctx.rotate(ang); ctx.beginPath(); ctx.ellipse(s * 0.46, 0, s * 0.48, s * 0.18, 0, 0, Math.PI * 2);
         ctx.fill(); ctx.stroke(); ctx.restore();
       }
-      ctx.fillStyle = pal.secondary;
-      ctx.beginPath(); ctx.arc(0, 0, s * 0.24, 0, Math.PI * 2); ctx.fill();
-      break;
+      ctx.fillStyle = pal.secondary; ctx.beginPath(); ctx.arc(0, 0, s * 0.24, 0, Math.PI * 2); ctx.fill(); break;
     }
     default: {
       const bob = Math.sin(t * 9 + c.phase) * 2;
       ctx.beginPath(); ctx.arc(0, 0, s * 0.58, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       for (let i = -1; i <= 1; i++) {
-        ctx.beginPath();
-        ctx.moveTo(i * s * 0.25, s * 0.45);
-        ctx.lineTo(i * s * 0.48, s * 0.85 + bob * (i % 2 === 0 ? 1 : -1));
-        ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(i * s * 0.25, s * 0.45);
+        ctx.lineTo(i * s * 0.48, s * 0.85 + bob * (i % 2 === 0 ? 1 : -1)); ctx.stroke();
       }
-      ctx.fillStyle = pal.secondary;
-      ctx.beginPath(); ctx.arc(s * 0.25, -s * 0.14, s * 0.14, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = pal.secondary; ctx.beginPath(); ctx.arc(s * 0.25, -s * 0.14, s * 0.14, 0, Math.PI * 2); ctx.fill();
     }
   }
 }
@@ -465,37 +512,25 @@ function drawCreature(c, t) {
   const halo = ctx.createRadialGradient(0, 0, c.size * 0.15, 0, 0, haloR);
   halo.addColorStop(0, isDormant ? "rgba(180,180,190,0.18)" : c.sp.palette.glow);
   halo.addColorStop(1, "rgba(0,0,0,0)");
-  ctx.fillStyle = halo;
-  ctx.beginPath(); ctx.arc(0, 0, haloR, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(0, 0, haloR, 0, Math.PI * 2); ctx.fill();
 
-  // Golden pulsing ring when comfort streak reaches threshold (can_evolve)
   if (c.can_evolve) {
-    const pulse = Math.sin(t * 5.2 + c.phase) * 4.5;
-    ctx.strokeStyle = "rgba(250, 204, 21, 0.90)";
-    ctx.lineWidth = 2.4;
-    ctx.beginPath(); ctx.arc(0, 0, c.size * 0.92 + pulse, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = "rgba(250, 204, 21, 0.90)"; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.arc(0, 0, c.size * 0.92 + Math.sin(t * 5.2 + c.phase) * 4.5, 0, Math.PI * 2); ctx.stroke();
   } else if (c.sp.tier >= 3) {
-    // Sovereign double aura
-    ctx.strokeStyle = "rgba(250, 204, 21, 0.72)";
-    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = "rgba(250, 204, 21, 0.72)"; ctx.lineWidth = 1.6;
     ctx.beginPath(); ctx.arc(0, 0, c.size * 0.92 + Math.sin(t * 3 + c.phase) * 2.5, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = "rgba(254, 240, 138, 0.45)";
-    ctx.lineWidth = 1.0;
-    ctx.setLineDash([5, 5]);
-    ctx.beginPath(); ctx.arc(0, 0, c.size * 1.12, t * 0.6, t * 0.6 + Math.PI * 2); ctx.stroke();
-    ctx.setLineDash([]);
+    ctx.strokeStyle = "rgba(254, 240, 138, 0.45)"; ctx.lineWidth = 1.0; ctx.setLineDash([5, 5]);
+    ctx.beginPath(); ctx.arc(0, 0, c.size * 1.12, t * 0.6, t * 0.6 + Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
   } else if (c.sp.tier >= 2) {
-    ctx.strokeStyle = "rgba(216, 180, 254, 0.52)";
-    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = "rgba(216, 180, 254, 0.52)"; ctx.lineWidth = 1.2;
     ctx.beginPath(); ctx.arc(0, 0, c.size * 0.82 + Math.sin(t * 4 + c.phase) * 3, 0, Math.PI * 2); ctx.stroke();
   }
 
   if (c.uid === selectedUid || c.uid === hoveredUid) {
     ctx.strokeStyle = c.uid === selectedUid ? "#ffffff" : "rgba(255,255,255,0.55)";
-    ctx.lineWidth = c.uid === selectedUid ? 2.2 : 1.3;
-    ctx.setLineDash([4, 4]);
-    ctx.beginPath(); ctx.arc(0, 0, c.size * 1.02, 0, Math.PI * 2); ctx.stroke();
-    ctx.setLineDash([]);
+    ctx.lineWidth = c.uid === selectedUid ? 2.2 : 1.3; ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.arc(0, 0, c.size * 1.02, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
   }
 
   ctx.scale(c.vx < -0.5 ? -1 : 1, 1);
@@ -522,33 +557,32 @@ function step(dt) {
     foods[i].life -= dt; foods[i].pulse += dt * 3.2;
     if (foods[i].life <= 0) foods.splice(i, 1);
   }
+  for (let i = intruders.length - 1; i >= 0; i--) {
+    intruders[i].x += intruders[i].vx * dt;
+    intruders[i].life -= dt;
+    if (intruders[i].life <= 0) intruders.splice(i, 1);
+  }
   creatures.forEach(c => {
     const mobility = c.status === "dormant" ? 0.08 : c.status === "stressed" ? 0.55 : 1.0;
-    let ax = Math.sin(simTime * 0.8 + c.phase) * 14;
-    let ay = Math.cos(simTime * 0.65 + c.phase * 1.3) * 11;
+    let ax = Math.sin(simTime * 0.8 + c.phase) * 14, ay = Math.cos(simTime * 0.65 + c.phase * 1.3) * 11;
     if (foods.length > 0 && c.status !== "dormant") {
       let best = null, bestD2 = 220 * 220;
-      foods.forEach(f => {
-        const d2 = (f.x - c.x) ** 2 + (f.y - c.y) ** 2;
-        if (d2 < bestD2) { bestD2 = d2; best = f; }
-      });
+      foods.forEach(f => { const d2 = (f.x - c.x) ** 2 + (f.y - c.y) ** 2; if (d2 < bestD2) { bestD2 = d2; best = f; } });
       if (best) {
         const dist = Math.max(12, Math.sqrt(bestD2));
-        ax += ((best.x - c.x) / dist) * 42;
-        ay += ((best.y - c.y) / dist) * 32;
+        ax += ((best.x - c.x) / dist) * 42; ay += ((best.y - c.y) / dist) * 32;
       }
     }
     c.vx += ax * dt; c.vy += ay * dt;
     if (c.sp.behavior === "crawl") c.vy += (height * 0.78 - c.y) * 0.16 * dt;
-    const maxV = 34 * c.speed * mobility;
-    const mag = Math.hypot(c.vx, c.vy);
+    const maxV = 34 * c.speed * mobility, mag = Math.hypot(c.vx, c.vy);
     if (mag > maxV && mag > 0) { c.vx = (c.vx / mag) * maxV; c.vy = (c.vy / mag) * maxV; }
     c.x += c.vx * dt; c.y += c.vy * dt;
     const padX = Math.max(36, c.size), padY = Math.max(54, c.size);
     if (c.x < padX) { c.x = padX; c.vx = Math.abs(c.vx); }
     if (c.x > width - padX) { c.x = width - padX; c.vx = -Math.abs(c.vx); }
     if (c.y < padY) { c.y = padY; c.vy = Math.abs(c.vy); }
-    if (c.y > height - padY) { c.y = height - padY; c.vy = -Math.abs(c.vy); }
+    if (c.y > height - padY - (props.length ? 30 : 0)) { c.y = height - padY - (props.length ? 30 : 0); c.vy = -Math.abs(c.vy); }
   });
   const nutrientFactor = 0.35 + (env.nutrient / 100) * 1.2;
   spores.forEach(p => {
@@ -563,29 +597,32 @@ function render() {
   drawBackground();
   const activeSpores = Math.floor((env.nutrient / 100) * spores.length);
   for (let i = 0; i < activeSpores; i++) {
-    const p = spores[i];
-    ctx.fillStyle = `rgba(214, 249, 175, ${p.alpha * 0.6})`;
+    const p = spores[i]; ctx.fillStyle = `rgba(214, 249, 175, ${p.alpha * 0.6})`;
     ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
   }
   const miasmaCount = Math.floor((env.miasma / 100) * 26);
   for (let i = 0; i < miasmaCount; i++) {
-    const p = spores[(i * 2) % spores.length];
-    ctx.fillStyle = "rgba(176, 98, 255, 0.22)";
+    const p = spores[(i * 2) % spores.length]; ctx.fillStyle = "rgba(176, 98, 255, 0.22)";
     ctx.beginPath(); ctx.arc(p.x, height - p.y, p.r * 3.1, 0, Math.PI * 2); ctx.fill();
   }
+  drawProps(simTime);
   foods.forEach(f => {
-    ctx.strokeStyle = `rgba(245, 224, 120, ${Math.min(1, f.life / 3) * 0.65})`;
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = `rgba(245, 224, 120, ${Math.min(1, f.life / 3) * 0.65})`; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.arc(f.x, f.y, 8 + Math.sin(f.pulse) * 5, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = "rgba(255, 244, 168, 0.9)";
-    ctx.beginPath(); ctx.arc(f.x, f.y, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "rgba(255, 244, 168, 0.9)"; ctx.beginPath(); ctx.arc(f.x, f.y, 4, 0, Math.PI * 2); ctx.fill();
+  });
+  intruders.forEach(inv => {
+    ctx.save(); ctx.translate(inv.x, inv.y);
+    ctx.globalAlpha = Math.min(1, inv.life / 1.5);
+    ctx.fillStyle = inv.color;
+    ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-10, -9); ctx.lineTo(-6, 0); ctx.lineTo(-10, 9); ctx.closePath(); ctx.fill();
+    ctx.restore();
   });
   [...creatures].sort((a, b) => a.y - b.y).forEach(c => drawCreature(c, simTime));
 }
 
 function loop(now) {
-  const rawDt = (now - lastTime) / 1000;
-  lastTime = now;
+  const rawDt = (now - lastTime) / 1000; lastTime = now;
   const dt = Math.min(0.05, Math.max(0.001, rawDt));
   fpsAcc += rawDt; fpsFrames += 1;
   if (fpsAcc >= 0.6) {
