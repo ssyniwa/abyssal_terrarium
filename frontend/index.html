@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>Abyssal Terrarium Phase 2</title>
+<title>Abyssal Terrarium</title>
 <style>
   :root {
     --panel-bg: rgba(9, 17, 24, 0.86);
@@ -15,6 +15,7 @@
     --danger: #f87171;
     --ok: #4ade80;
     --rare: #c084fc;
+    --apex: #facc15;
   }
   * { box-sizing: border-box; }
   html, body {
@@ -50,7 +51,7 @@
     padding: 4px 10px; border-radius: 8px; pointer-events: none;
   }
   .inspector {
-    position: absolute; right: 12px; bottom: 12px; width: 280px;
+    position: absolute; right: 12px; bottom: 12px; width: 288px;
     background: var(--panel-bg); border: 1px solid var(--panel-border);
     border-radius: 12px; padding: 12px 14px; backdrop-filter: blur(10px);
     box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45); display: none; font-size: 12px;
@@ -60,13 +61,19 @@
   .ins-title { font-size: 14px; font-weight: 700; margin: 0; }
   .ins-sub { font-size: 11px; color: var(--text-muted); margin: 2px 0 0; }
   .ins-close { background: none; border: none; color: var(--text-muted); font-size: 16px; cursor: pointer; }
-  .badge { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 700; margin-right: 4px; }
+  .badge { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 700; margin-right: 4px; margin-bottom: 2px; }
   .badge-thriving { background: rgba(74, 222, 128, 0.2); color: var(--ok); }
   .badge-stable { background: rgba(56, 232, 214, 0.2); color: var(--accent); }
   .badge-stressed { background: rgba(245, 184, 65, 0.2); color: var(--warn); }
   .badge-dormant { background: rgba(248, 113, 113, 0.2); color: var(--danger); }
   .badge-tier2 { background: rgba(192, 132, 252, 0.24); color: var(--rare); }
+  .badge-tier3 { background: rgba(250, 204, 21, 0.24); color: var(--apex); }
+  .badge-ready { background: rgba(250, 204, 21, 0.32); color: #fef08a; }
   .badge-mutant { background: rgba(251, 146, 60, 0.22); color: #fdba74; }
+  .comfort-wrap { margin: 6px 0; }
+  .comfort-label { display: flex; justify-content: space-between; font-size: 11px; color: #fde68a; margin-bottom: 3px; }
+  .comfort-track { height: 7px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+  .comfort-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #38e8d6, #facc15); }
   .env-bars { margin-top: 8px; display: flex; flex-direction: column; gap: 5px; }
   .bar-row { display: grid; grid-template-columns: 38px 1fr 34px; align-items: center; gap: 6px; font-size: 11px; }
   .bar-track { position: relative; height: 7px; border-radius: 999px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
@@ -82,8 +89,9 @@
   <div class="hud-top">
     <div class="pill-group">
       <div class="pill" id="biome-pill">バイオーム</div>
+      <div class="pill" id="day-pill">Day 1</div>
       <div class="pill" id="count-pill">0体</div>
-      <div class="pill" id="asset-pill">描画モード</div>
+      <div class="pill" id="ready-pill" style="display:none;color:#fde047;border-color:rgba(250,204,21,0.45);">進化可能 0体</div>
     </div>
     <div class="pill-group">
       <div class="pill"><button id="toggle-pause">一時停止</button></div>
@@ -91,7 +99,7 @@
     </div>
   </div>
 
-  <div class="hint">個体クリック：遺伝子・親系譜を観測 ／ 空白クリック：栄養胞子ドロップ</div>
+  <div class="hint">金色パルス輪＝快適環境を達成し上位進化可能 ／ 個体クリックで詳細観測</div>
 
   <div class="inspector" id="inspector">
     <div class="ins-header">
@@ -103,6 +111,15 @@
     </div>
     <div id="ins-badges"></div>
     <div id="ins-fit" style="margin-top:4px;font-weight:600;">適合度: -</div>
+    <div class="comfort-wrap" id="ins-comfort-wrap">
+      <div class="comfort-label">
+        <span>快適継続（頂点進化ゲージ）</span>
+        <span id="ins-comfort-text">0 / 5 日</span>
+      </div>
+      <div class="comfort-track">
+        <div class="comfort-fill" id="ins-comfort-fill" style="width:0%;"></div>
+      </div>
+    </div>
     <p class="ins-sub" id="ins-parents" style="margin-top:4px;"></p>
     <p class="ins-sub" id="ins-desc" style="margin-top:5px;line-height:1.45;"></p>
     <div class="env-bars" id="ins-bars"></div>
@@ -131,6 +148,7 @@ resize();
 
 const env = STATE.env;
 const theme = STATE.theme;
+const apexThreshold = STATE.apex_threshold || 5;
 const speciesMap = {};
 STATE.species.forEach(s => { speciesMap[s.species_id] = s; });
 
@@ -140,15 +158,10 @@ if (STATE.assets && STATE.assets.background) {
   bg.onload = () => { loadedImages.background = bg; };
   bg.src = STATE.assets.background;
 }
-let loadedSpriteCount = 0;
 if (STATE.assets && STATE.assets.creatures) {
   Object.entries(STATE.assets.creatures).forEach(([spId, uri]) => {
     const img = new Image();
-    img.onload = () => {
-      loadedImages.creatures[spId] = img;
-      loadedSpriteCount = Object.keys(loadedImages.creatures).length;
-      updateHud();
-    };
+    img.onload = () => { loadedImages.creatures[spId] = img; };
     img.src = uri;
   });
 }
@@ -180,10 +193,16 @@ const STATUS_JA = { thriving: "繁栄", stable: "安定", stressed: "ストレ�
 
 function updateHud() {
   document.getElementById("biome-pill").textContent = `フロア1：${theme.label}`;
+  document.getElementById("day-pill").textContent = `Day ${STATE.day || 1}`;
   document.getElementById("count-pill").textContent = `個体数 ${creatures.length}`;
-  document.getElementById("asset-pill").textContent = loadedSpriteCount > 0
-    ? `画像スプライト ${loadedSpriteCount}/${STATE.species.length}`
-    : "プロシージャル仮描画";
+  const readyCount = creatures.filter(c => c.can_evolve).length;
+  const readyEl = document.getElementById("ready-pill");
+  if (readyCount > 0) {
+    readyEl.style.display = "inline-flex";
+    readyEl.textContent = `進化可能 ${readyCount}体`;
+  } else {
+    readyEl.style.display = "none";
+  }
   document.getElementById("fps-pill").textContent = fpsDisplay;
 }
 updateHud();
@@ -210,11 +229,24 @@ function showInspector(cr) {
   document.getElementById("ins-en").textContent = `${cr.sp.name_en} / 第${cr.generation}世代`;
 
   const badges = [`<span class="badge badge-${cr.status}">${STATUS_JA[cr.status] || cr.status}</span>`];
-  if (cr.sp.tier >= 2) badges.push(`<span class="badge badge-tier2">上位進化種</span>`);
+  if (cr.sp.tier >= 3) badges.push(`<span class="badge badge-tier3">生態系頂点種</span>`);
+  else if (cr.sp.tier >= 2) badges.push(`<span class="badge badge-tier2">上位進化種</span>`);
+  if (cr.can_evolve) badges.push(`<span class="badge badge-ready">進化可能！</span>`);
   if (cr.is_mutant) badges.push(`<span class="badge badge-mutant">突然変異</span>`);
   document.getElementById("ins-badges").innerHTML = badges.join("");
 
   document.getElementById("ins-fit").textContent = `個体適合度 ${Math.round(cr.fitness * 100)}%`;
+
+  const wrap = document.getElementById("ins-comfort-wrap");
+  if (cr.sp.tier >= 3) {
+    wrap.style.display = "none";
+  } else {
+    wrap.style.display = "block";
+    const cd = cr.comfort_days || 0;
+    document.getElementById("ins-comfort-text").textContent = `${cd} / ${apexThreshold} 日`;
+    document.getElementById("ins-comfort-fill").style.width = `${Math.min(100, (cd / apexThreshold) * 100)}%`;
+  }
+
   document.getElementById("ins-parents").textContent = (cr.parents && cr.parents.length === 2)
     ? `親個体: ${cr.parents[0]} × ${cr.parents[1]}`
     : "親個体: 初期発生（野生種）";
@@ -341,7 +373,7 @@ function drawProceduralCreature(c, t) {
   const pal = c.sp.palette;
   ctx.fillStyle = pal.primary;
   ctx.strokeStyle = pal.secondary;
-  ctx.lineWidth = c.sp.tier >= 2 ? 2.2 : 1.6;
+  ctx.lineWidth = c.sp.tier >= 3 ? 2.6 : (c.sp.tier >= 2 ? 2.1 : 1.6);
 
   switch (c.sp.shape) {
     case "jelly": {
@@ -429,33 +461,40 @@ function drawCreature(c, t) {
   ctx.save();
   ctx.translate(c.x, c.y + bobY);
 
-  // Tier 2 / Mutant halo ring
-  const haloR = c.size * (1.2 + c.biolum * 0.55);
+  const haloR = c.size * (1.2 + c.biolum * 0.55 + (c.sp.tier >= 3 ? 0.3 : 0));
   const halo = ctx.createRadialGradient(0, 0, c.size * 0.15, 0, 0, haloR);
   halo.addColorStop(0, isDormant ? "rgba(180,180,190,0.18)" : c.sp.palette.glow);
   halo.addColorStop(1, "rgba(0,0,0,0)");
   ctx.fillStyle = halo;
   ctx.beginPath(); ctx.arc(0, 0, haloR, 0, Math.PI * 2); ctx.fill();
 
-  if (c.sp.tier >= 2) {
-    ctx.strokeStyle = "rgba(216, 180, 254, 0.55)";
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.arc(0, 0, c.size * 0.82 + Math.sin(t * 4 + c.phase) * 3, 0, Math.PI * 2);
-    ctx.stroke();
-  } else if (c.is_mutant) {
-    ctx.strokeStyle = "rgba(253, 186, 116, 0.45)";
-    ctx.lineWidth = 1;
-    ctx.setLineDash([2, 4]);
-    ctx.beginPath(); ctx.arc(0, 0, c.size * 0.78, 0, Math.PI * 2); ctx.stroke();
+  // Golden pulsing ring when comfort streak reaches threshold (can_evolve)
+  if (c.can_evolve) {
+    const pulse = Math.sin(t * 5.2 + c.phase) * 4.5;
+    ctx.strokeStyle = "rgba(250, 204, 21, 0.90)";
+    ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.arc(0, 0, c.size * 0.92 + pulse, 0, Math.PI * 2); ctx.stroke();
+  } else if (c.sp.tier >= 3) {
+    // Sovereign double aura
+    ctx.strokeStyle = "rgba(250, 204, 21, 0.72)";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(0, 0, c.size * 0.92 + Math.sin(t * 3 + c.phase) * 2.5, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = "rgba(254, 240, 138, 0.45)";
+    ctx.lineWidth = 1.0;
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath(); ctx.arc(0, 0, c.size * 1.12, t * 0.6, t * 0.6 + Math.PI * 2); ctx.stroke();
     ctx.setLineDash([]);
+  } else if (c.sp.tier >= 2) {
+    ctx.strokeStyle = "rgba(216, 180, 254, 0.52)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(0, 0, c.size * 0.82 + Math.sin(t * 4 + c.phase) * 3, 0, Math.PI * 2); ctx.stroke();
   }
 
   if (c.uid === selectedUid || c.uid === hoveredUid) {
     ctx.strokeStyle = c.uid === selectedUid ? "#ffffff" : "rgba(255,255,255,0.55)";
     ctx.lineWidth = c.uid === selectedUid ? 2.2 : 1.3;
     ctx.setLineDash([4, 4]);
-    ctx.beginPath(); ctx.arc(0, 0, c.size * 0.96, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, c.size * 1.02, 0, Math.PI * 2); ctx.stroke();
     ctx.setLineDash([]);
   }
 
