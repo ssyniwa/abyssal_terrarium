@@ -5,7 +5,15 @@ import random
 from pathlib import Path
 from typing import Any
 
-from core.biome import BIOME_THEMES, calculate_fitness, classify_status, compute_effective_env, load_image_as_data_uri
+from core.biome import (
+    BIOME_THEMES,
+    PROP_CATALOG,
+    calculate_fitness,
+    classify_status,
+    compute_effective_env,
+    load_image_as_data_uri,
+    resolve_image_path,
+)
 
 APEX_COMFORT_THRESHOLD = 5
 
@@ -122,7 +130,6 @@ def advance_ecosystem_days(
     days: int = 1,
     threshold: int = APEX_COMFORT_THRESHOLD,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, int]]:
-    """指定日数だけ時間を進め、快適日数の更新と資源産出を計算する。"""
     newly_ready: list[dict[str, Any]] = []
     current = update_all_creatures_by_floors(creatures, species_map, floors, threshold)
     yield_totals = {"biomass": 0, "dna_fragment": 0, "energy": 0}
@@ -163,13 +170,25 @@ def build_asset_payload(
 ) -> dict[str, Any]:
     creature_assets: dict[str, str] = {}
     for sp in species_list:
-        uri = load_image_as_data_uri(base_dir / sp["image_file"])
+        path = resolve_image_path(base_dir, sp["image_file"])
+        uri = load_image_as_data_uri(path)
         if uri:
             creature_assets[sp["species_id"]] = uri
 
     bg_uri: str | None = None
     theme = BIOME_THEMES.get(theme_id)
     if theme:
-        bg_uri = load_image_as_data_uri(base_dir / theme["image_file"])
+        bg_uri = load_image_as_data_uri(resolve_image_path(base_dir, theme["image_file"]))
 
-    return {"background": bg_uri, "creatures": creature_assets}
+    prop_assets: dict[str, str] = {}
+    for pid, meta in PROP_CATALOG.items():
+        path = resolve_image_path(base_dir, meta["image_file"])
+        uri = load_image_as_data_uri(path)
+        if uri:
+            prop_assets[pid] = uri
+
+    return {
+        "background": bg_uri,
+        "creatures": creature_assets,
+        "props": prop_assets,
+    }

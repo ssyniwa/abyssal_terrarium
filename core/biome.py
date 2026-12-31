@@ -23,6 +23,7 @@ ENV_WEIGHTS: dict[str, float] = {
     "miasma": 0.16,
 }
 
+# 全5階層のバイオーム背景テーマ（第1階層 damp_cavern ＋ 他4テーマ）
 BIOME_THEMES: dict[str, dict[str, Any]] = {
     "damp_cavern": {
         "label": "湿潤の鐘乳洞",
@@ -36,6 +37,32 @@ BIOME_THEMES: dict[str, dict[str, Any]] = {
         "default_env": {"temp": 42.0, "humidity": 38.0, "light": 32.0, "nutrient": 52.0, "miasma": 34.0},
         "colors": ["#1a0b09", "#2c130e", "#120706"],
     },
+    "frost_grotto": {
+        "label": "氷結の空洞",
+        "image_file": "assets/biomes/bg_frost_grotto.webp",
+        "default_env": {"temp": -4.0, "humidity": 32.0, "light": 34.0, "nutrient": 38.0, "miasma": 6.0},
+        "colors": ["#06101c", "#112a3e", "#081724"],
+    },
+    "miasma_mire": {
+        "label": "瘴気の沼底",
+        "image_file": "assets/biomes/bg_miasma_mire.webp",
+        "default_env": {"temp": 22.0, "humidity": 78.0, "light": 10.0, "nutrient": 82.0, "miasma": 78.0},
+        "colors": ["#12091c", "#241436", "#0e0616"],
+    },
+    "skylight_greenhouse": {
+        "label": "天窓の温室",
+        "image_file": "assets/biomes/bg_skylight_greenhouse.webp",
+        "default_env": {"temp": 21.0, "humidity": 65.0, "light": 78.0, "nutrient": 80.0, "miasma": 10.0},
+        "colors": ["#071713", "#133128", "#081a15"],
+    },
+}
+
+DEFAULT_FLOOR_THEMES: dict[int, str] = {
+    1: "damp_cavern",
+    2: "thermal_vent",
+    3: "frost_grotto",
+    4: "miasma_mire",
+    5: "skylight_greenhouse",
 }
 
 ENV_PRESETS: dict[str, dict[str, float]] = {
@@ -47,11 +74,11 @@ ENV_PRESETS: dict[str, dict[str, float]] = {
     "冷湿の回廊": {"temp": 6.0, "humidity": 78.0, "light": 25.0, "nutrient": 55.0, "miasma": 12.0},
 }
 
-# 環境装置（フロアに配置すると環境値に常時ボーナスを与える）
 PROP_CATALOG: dict[str, dict[str, Any]] = {
     "glow_moss": {
         "name_ja": "発光苔ベッド",
         "desc": "照度+12 / 湿度+10",
+        "image_file": "assets/props/prop_glow_moss.webp",
         "cost_biomass": 40,
         "cost_energy": 15,
         "delta": {"light": 12.0, "humidity": 10.0},
@@ -60,6 +87,7 @@ PROP_CATALOG: dict[str, dict[str, Any]] = {
     "hydro_vent": {
         "name_ja": "小型熱水孔",
         "desc": "温度+14 / 湿度-6",
+        "image_file": "assets/props/prop_hydro_vent.webp",
         "cost_biomass": 50,
         "cost_energy": 25,
         "delta": {"temp": 14.0, "humidity": -6.0},
@@ -68,6 +96,7 @@ PROP_CATALOG: dict[str, dict[str, Any]] = {
     "frost_crystal": {
         "name_ja": "氷結結晶柱",
         "desc": "温度-14 / 瘴気-8",
+        "image_file": "assets/props/prop_frost_crystal.webp",
         "cost_biomass": 50,
         "cost_energy": 25,
         "delta": {"temp": -14.0, "miasma": -8.0},
@@ -76,6 +105,7 @@ PROP_CATALOG: dict[str, dict[str, Any]] = {
     "humus_basin": {
         "name_ja": "腐植栄養盤",
         "desc": "栄養+18 / 湿度+6",
+        "image_file": "assets/props/prop_humus_basin.webp",
         "cost_biomass": 45,
         "cost_energy": 15,
         "delta": {"nutrient": 18.0, "humidity": 6.0},
@@ -84,6 +114,7 @@ PROP_CATALOG: dict[str, dict[str, Any]] = {
     "miasma_pipe": {
         "name_ja": "瘴気噴出管",
         "desc": "瘴気+22 / 照度-8",
+        "image_file": "assets/props/prop_miasma_pipe.webp",
         "cost_biomass": 55,
         "cost_energy": 20,
         "delta": {"miasma": 22.0, "light": -8.0},
@@ -92,6 +123,7 @@ PROP_CATALOG: dict[str, dict[str, Any]] = {
     "skylight_mirror": {
         "name_ja": "天窓集光鏡",
         "desc": "照度+24 / 温度+4",
+        "image_file": "assets/props/prop_skylight_mirror.webp",
         "cost_biomass": 60,
         "cost_energy": 30,
         "delta": {"light": 24.0, "temp": 4.0},
@@ -108,7 +140,6 @@ FLOOR_EXPANSION_COSTS: dict[int, dict[str, int]] = {
 
 
 def compute_effective_env(base_env: dict[str, float], props: list[dict[str, Any]]) -> dict[str, float]:
-    """フロアの基本環境値に設置装置のボーナスを加算した実効環境を返す。"""
     eff = {k: float(v) for k, v in base_env.items()}
     for prop in props:
         meta = PROP_CATALOG.get(prop.get("prop_id", ""))
@@ -145,8 +176,19 @@ def status_label_ja(status: str) -> str:
     return {"thriving": "繁栄", "stable": "安定", "stressed": "ストレス", "dormant": "休眠"}.get(status, status)
 
 
-def load_image_as_data_uri(path: Path) -> str | None:
-    if not path.is_file():
+def resolve_image_path(base_dir: Path, rel_path: str) -> Path | None:
+    """WebPを優先し、未配置なら同名のPNGも自動検出する。"""
+    p = base_dir / rel_path
+    if p.is_file():
+        return p
+    png_alt = p.with_suffix(".png")
+    if png_alt.is_file():
+        return png_alt
+    return None
+
+
+def load_image_as_data_uri(path: Path | None) -> str | None:
+    if path is None or not path.is_file():
         return None
     mime, _ = mimetypes.guess_type(str(path))
     if not mime:
