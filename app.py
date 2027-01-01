@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -138,6 +139,44 @@ def build_evolution_dot() -> str:
 
 init_session_state()
 
+
+def apply_loaded_save_to_state(loaded: dict) -> None:
+    floors = {int(k): v for k, v in loaded["floors"].items()}
+    active_floor = int(loaded["active_floor"])
+    if active_floor not in floors:
+        active_floor = min(floors.keys())
+
+    # Remove stale widget keys before syncing sidebar controls
+    for key in list(st.session_state.keys()):
+        if key.startswith("slider_") or key.startswith("theme_"):
+            del st.session_state[key]
+
+    st.session_state.day = int(loaded["day"])
+    st.session_state.wave_num = int(loaded["wave_num"])
+    st.session_state.core_hp = int(loaded["core_hp"])
+    st.session_state.resources = dict(loaded["resources"])
+    st.session_state.floors = floors
+    st.session_state.active_floor = active_floor
+    st.session_state.creatures = loaded["creatures"]
+    st.session_state.uid_seq = int(loaded["uid_seq"])
+    st.session_state.discovered = loaded.get("discovered_species", [])
+    st.session_state.breed_logs = loaded.get("breed_logs", [])
+    st.session_state.defense_logs = loaded.get("defense_logs", [])
+
+    # Sync sidebar widget keys BEFORE widgets are instantiated
+    st.session_state["sidebar_active_floor"] = active_floor
+    for fid, fdata in floors.items():
+        if fdata.get("theme_id") in BIOME_THEMES:
+            st.session_state[f"theme_{fid}"] = fdata["theme_id"]
+        for ek, ev in fdata.get("env", {}).items():
+            st.session_state[f"slider_{fid}_{ek}"] = float(ev)
+
+
+if "pending_save_load" in st.session_state:
+    pending = st.session_state.pop("pending_save_load")
+    apply_loaded_save_to_state(pending)
+    st.session_state.last_banner = ("evo", "セーブデータを復元し、サイドバーの表示にも反映しました。")
+
 st.markdown(
     """
     <style>
@@ -159,22 +198,26 @@ with st.sidebar:
     st.caption("Phase 3 — 完成版（全27種・運営防衛）")
 
     floor_ids = sorted(st.session_state.floors.keys())
+    if st.session_state.get("sidebar_active_floor") not in floor_ids:
+        st.session_state["sidebar_active_floor"] = st.session_state.active_floor if st.session_state.active_floor in floor_ids else floor_ids[0]
     active_floor = st.selectbox(
         "表示・操作フロア",
         options=floor_ids,
-        index=floor_ids.index(st.session_state.active_floor) if st.session_state.active_floor in floor_ids else 0,
+        key="sidebar_active_floor",
         format_func=lambda fid: f"{st.session_state.floors[fid]['name']}（{BIOME_THEMES[st.session_state.floors[fid]['theme_id']]['label']}）",
     )
     st.session_state.active_floor = active_floor
     cur_floor = st.session_state.floors[active_floor]
 
     theme_options = list(BIOME_THEMES.keys())
+    theme_key = f"theme_{active_floor}"
+    if st.session_state.get(theme_key) not in theme_options:
+        st.session_state[theme_key] = cur_floor["theme_id"] if cur_floor["theme_id"] in theme_options else theme_options[0]
     selected_theme = st.selectbox(
         "フロア背景テーマ",
         options=theme_options,
-        index=theme_options.index(cur_floor["theme_id"]),
         format_func=lambda k: BIOME_THEMES[k]["label"],
-        key=f"theme_{active_floor}",
+        key=theme_key,
     )
     cur_floor["theme_id"] = selected_theme
 
@@ -233,23 +276,19 @@ with st.sidebar:
         use_container_width=True,
     )
     uploaded = st.file_uploader("セーブJSONを読込", type=["json"], label_visibility="collapsed")
-    if uploaded is not None:
-        loaded, err = validate_and_load_save(uploaded.read(), species_map)
-        if err:
-            st.error(err)
-        else:
-            st.session_state.day = int(loaded["day"])
-            st.session_state.wave_num = int(loaded["wave_num"])
-            st.session_state.core_hp = int(loaded["core_hp"])
-            st.session_state.resources = dict(loaded["resources"])
-            st.session_state.floors = {int(k): v for k, v in loaded["floors"].items()}
-            st.session_state.active_floor = int(loaded["active_floor"])
-            st.session_state.creatures = loaded["creatures"]
-            st.session_state.uid_seq = int(loaded["uid_seq"])
-            st.session_state.discovered = loaded.get("discovered_species", [])
-            st.session_state.breed_logs = loaded.get("breed_logs", [])
-            st.session_state.defense_logs = loaded.get("defense_logs", [])
-            st.success("セーブデータを復元しました。")
+    if uploaded is None:
+        st.session_state.pop("last_loaded_save_hash", None)
+    else:
+        raw_bytes = uploaded.read()
+        file_hash = hashlib.sha256(raw_bytes).hexdigest()
+        if st.session_state.get("last_loaded_save_hash") != file_hash:
+            loaded, err = validate_and_load_save(raw_bytes, species_map)
+            if err:
+                st.error(err)
+            else:
+                st.session_state["last_loaded_save_hash"] = file_hash
+                st.session_state["pending_save_load"] = loaded
+                st.rerun()
 
     if st.button("新規データでやり直す", use_container_width=True):
         st.session_state.clear()
