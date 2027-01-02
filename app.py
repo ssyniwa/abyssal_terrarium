@@ -345,8 +345,8 @@ safe_json = json.dumps(state_payload, ensure_ascii=False).replace("</", "<\\/")
 components.html(template_html.replace("/*__INITIAL_STATE__*/", safe_json), height=490, scrolling=False)
 
 # Tabs
-tab_ops, tab_wave, tab_breed, tab_apex, tab_dex, tab_tree = st.tabs(
-    ["フロア・装置運営", "侵入者Wave防衛", "交配ラボ", "快適進化（頂点種）", "図鑑・個体一覧", "進化系統樹・ログ"]
+tab_ops, tab_wave, tab_breed, tab_apex, tab_dex, tab_tree, tab_guide = st.tabs(
+    ["フロア・装置運営", "侵入者Wave防衛", "交配ラボ", "快適進化（頂点種）", "図鑑・個体一覧", "進化系統樹・ログ", "攻略ガイド"]
 )
 
 with tab_ops:
@@ -615,3 +615,87 @@ with tab_tree:
             ]
         )
         st.dataframe(l_df, use_container_width=True, hide_index=True)
+
+with tab_guide:
+    st.subheader("現在のおすすめアクション")
+    tips: list[str] = []
+    ready_now = [c for c in creatures if c.get("can_evolve")]
+    next_wave = build_wave_preview(st.session_state.wave_num)
+    cur_total_def = sum(calculate_floor_defense(creatures, species_map, f) for f in st.session_state.floors)
+
+    if ready_now:
+        tips.append(f"**頂点進化のチャンス**：`{len(ready_now)}体` が快適継続5日を達成しています。「快適進化（頂点種）」タブで覚醒させると戦力が大幅に上がります。")
+    if res["dna_fragment"] < 10:
+        tips.append("**DNA片が不足**：サイドバーの「＋5日進める」で上位種に産出させるか、「侵入者Wave防衛」で撃退報酬を獲得しましょう。")
+    if cur_total_def >= next_wave["power"] * 1.08:
+        tips.append(f"**Wave {next_wave['wave']} 迎撃可能**：現在の総防衛力（`{cur_total_def:.0f}`）が敵戦力（`{next_wave['power']}`）を上回っています。報酬回収の好機です。")
+    else:
+        tips.append(f"**防衛力を強化中**：次Wave（戦力 `{next_wave['power']}`）に対して現在 `{cur_total_def:.0f}` です。適合度アップ・交配で上位種（2.1倍戦力）を増やすのが近道です。")
+    if len(st.session_state.floors) == 1 and res["biomass"] >= 120 and res["energy"] >= 60:
+        tips.append("**第2階層を開削可能**：「フロア・装置運営」タブから新しい階層を作ると、高温系と冷湿系を分けて効率的に育てられます。")
+
+    for tip in tips:
+        st.info(tip)
+
+    g1, g2 = st.columns(2)
+    with g1:
+        st.subheader("序盤の進め方（最短ルート）")
+        st.markdown(
+            """
+            1. **プリセットで初期生物を繁栄させる**  
+               まずはサイドバーの「深淵の湿地」などを押し、第1階層の適合度72%以上（繁栄）の個体を増やします。
+            2. **「＋5日進める」で資源を貯める**  
+               繁栄中の個体が多いほどバイオマス・エネルギーが効率よく増え、**快適日数**も自動で貯まります。
+            3. **最初のWaveを迎撃してDNA片を稼ぐ**  
+               初期12体いれば Wave 1 は十分撃退できます。得たDNA片で「交配ラボ」を回しましょう。
+            4. **第2階層を開削して環境を分ける**  
+               1つのフロアで全種を快適にするのは難しいため、**湿潤・熱水・氷結・瘴気・天窓**と階層ごとに役割分担させるのが鉄則です。
+            """
+        )
+
+        st.subheader("頂点進化（Tier 3）のコツ")
+        st.markdown(
+            """
+            - 適合度 **72%以上（繁栄）** のまま **連続5日** 過ごすと、個体に金色のパルス輪が出て頂点種へ進化できます。
+            - **安定（48〜71%）** では日数は増減せず、**ストレス・休眠（47%以下）** では `-1日` 戻ります。
+            - 頂点種になると **戦力倍率4.0倍** ＆ 毎日DNA片を安定産出するようになるため、運営が一気に楽になります。
+            """
+        )
+
+    with g2:
+        st.subheader("交配・進化・突然変異のテクニック")
+        st.markdown(
+            """
+            - **上位進化（15種）は環境条件が鍵**：親の組み合わせが合っていても、条件未達だと発生率が大きく下がります。「交配ラボ」で不足条件を確認してからプリセットや装置で調整してください。
+            - **突然変異はあえてストレス下で**：両親の平均適合度が低いほど突然変異率（最大65%）が上昇し、環境耐性が大きくずれた個体が生まれます。
+            - **環境装置で微調整する**：基本スライダーに加えて装置（発光苔・熱水孔・氷結結晶柱など）を置くと、複数条件を同時に満たしやすくなります。
+            """
+        )
+
+        st.subheader("戦力倍率と防衛のポイント")
+        st.dataframe(
+            pd.DataFrame(
+                [
+                    {"階層ランク": "Tier 1（初期種）", "戦力倍率": "1.0 倍", "日次DNA産出": "0"},
+                    {"階層ランク": "Tier 2（交配上位種）", "戦力倍率": "2.1 倍", "日次DNA産出": "+1 / 繁栄時"},
+                    {"階層ランク": "Tier 3（生態系頂点種）", "戦力倍率": "4.0 倍", "日次DNA産出": "+3 / 繁栄時"},
+                ]
+            ),
+            use_container_width=True,
+            hide_index=True,
+        )
+
+    with st.expander("上位進化レシピ一覧（環境グループ別・全15種）"):
+        recipe_rows = []
+        for rule in evolution_rules:
+            t_id = rule["target_species_id"]
+            discovered_flag = "発見済" if t_id in st.session_state.discovered else "未発見"
+            name_disp = species_map[t_id]["name_ja"] if t_id in st.session_state.discovered else "？？？"
+            recipe_rows.append(
+                {
+                    "状態": discovered_flag,
+                    "上位種": name_disp,
+                    "親組み合わせ・発生条件ヒント": rule["hint"],
+                }
+            )
+        st.dataframe(pd.DataFrame(recipe_rows), use_container_width=True, hide_index=True)
